@@ -223,7 +223,7 @@ export function drawHeld(
 
 const SAND = 256; // sand texture size in px; repeats every 16 tiles
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const bayer = (x: number, y: number) =>
+export const bayer = (x: number, y: number) =>
   (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
 const noise = (x: number, y: number) => {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -276,6 +276,8 @@ function glowCanvas(
     const light = Math.max(0, 1 - tiles / FIRE_RADIUS[type]);
     const level = sandLevel(left + px, top + py);
     if (level === CREST && light > 0.55) return 'h'; // crests catch the light
+    // at night the red thins out dot by dot into the blue sand
+    if (display.night) return light * 1.15 > bayer(px, py) ? 'l' : '.';
     const lit = shade(level * (1 + light * 0.55), px, py);
     if (lit === shade(level, px, py)) return '.';
     return SAND_SLOTS[lit];

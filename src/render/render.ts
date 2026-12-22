@@ -38,6 +38,7 @@ import {
   drawWake,
 } from './rendering';
 import {
+  bayer,
   drawActor,
   drawHeld,
   drawSprite,
@@ -70,8 +71,41 @@ function* fires(state: GameState): Generator<Point> {
 }
 
 const NIGHT_COLOR = 'rgba(3,4,12,0.95)';
-// share of the darkness each ring of light removes, outside in
-const LIGHT_RINGS = [0.08, 0.1, 0.14, 0.2, 0.27, 0.36, 0.45, 0.55];
+const LIGHT_STEPS = 4; // brightness steps that the dither mixes
+const lights = new Map<string, HTMLCanvasElement>();
+
+// a round light whose opacity is the share of darkness it removes. It fades
+// by dithering; (left,top) is its corner in the world, so that the dots stay
+// put on the ground while the light moves
+function lightCanvas(
+  radius: number,
+  strength: number,
+  left: number,
+  top: number,
+): HTMLCanvasElement {
+  const dx = left & 3,
+    dy = top & 3; // the dither pattern repeats every 4px
+  const key = `${radius} ${strength} ${dx},${dy}`;
+  let canvas = lights.get(key);
+  if (canvas) return canvas;
+  const size = radius * 2;
+  canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const far = Math.hypot(x + 0.5 - radius, y + 0.5 - radius) / radius;
+      const near = Math.min(1, Math.max(0, (1 - far) / 0.7));
+      const share = near * near * (3 - 2 * near) * strength;
+      const step = Math.floor(share * LIGHT_STEPS + bayer(x + dx, y + dy));
+      image.data[(y * size + x) * 4 + 3] = (step / LIGHT_STEPS) * 255;
+    }
+  ctx.putImageData(image, 0, 0);
+  lights.set(key, canvas);
+  return canvas;
+}
+
 let nightCanvas: HTMLCanvasElement | null = null;
 
 // night: almost black, except around fires. The player only gets enough light
@@ -92,16 +126,14 @@ function drawDarkness(state: GameState, camX: number, camY: number): void {
   night.fillRect(0, 0, canvas.width, canvas.height);
   night.globalCompositeOperation = 'destination-out';
   const light = (px: number, py: number, tiles: number, strength: number) => {
-    const x = px + TILE / 2 - camX,
-      y = py + TILE / 2 - camY;
-    // hard steps instead of a smooth fade, to match the blocky pixels; the
-    // outer rings remove little darkness and the inner ones more
-    LIGHT_RINGS.forEach((share, i) => {
-      night.fillStyle = `rgba(0,0,0,${share * strength})`;
-      night.beginPath();
-      night.arc(x, y, tiles * TILE * (1 - i * 0.09), 0, Math.PI * 2);
-      night.fill();
-    });
+    const radius = tiles * TILE;
+    const left = Math.round(px + TILE / 2 - radius),
+      top = Math.round(py + TILE / 2 - radius);
+    night.drawImage(
+      lightCanvas(radius, strength, left, top),
+      left - camX,
+      top - camY,
+    );
   };
   light(state.player.px, state.player.py, 2.5, 0.35);
   for (const { x, y } of state.campfires.values())
