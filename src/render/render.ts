@@ -74,6 +74,10 @@ function* fires(state: GameState): Generator<Point> {
 }
 
 const WATER_STEP_MS = 600; // how often a shrinking ripple loses a pixel
+// in water, players and animals stand WATER_DEPTH px lower, and everything
+// below WATERLINE (px from the top of their tile) is hidden
+const WATER_DEPTH = 3;
+const WATERLINE = 13;
 const NIGHT_COLOR = 'rgba(3,4,12,0.95)';
 const LIGHT_STEPS = 4; // brightness steps that the dither mixes
 const lights = new Map<string, HTMLCanvasElement>();
@@ -455,15 +459,22 @@ export function render(state: GameState, now: number): void {
   // its own — see state.trees) correctly appears behind an actor standing
   // above it and in front of one standing at/below it; enemy-vs-player
   // ordering is sorted the same way as a natural side effect.
-  const layered: { y: number; draw: () => void }[] = [];
+  const layered: { y: number; draw: () => void; wading?: Point }[] = [];
+  const inWater = ({ px, py }: { px: number; py: number }) => {
+    const x = Math.round(px / TILE),
+      y = Math.round(py / TILE);
+    return state.map[y]?.[x] === OASIS && !floorAt(state, x, y);
+  };
 
   for (const enemy of state.enemies) {
     const sx = enemy.px - camX,
       sy = enemy.py - camY;
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
+    const wet = inWater(enemy);
     layered.push({
       y: enemy.py,
+      wading: wet ? { x: sx, y: sy } : undefined,
       draw: () => {
         const def = ENEMY_DEFS[enemy.type];
         // purely cosmetic per-step hop arc (see ENEMY_DEFS.hopHeight) — `t`
@@ -471,7 +482,7 @@ export function render(state: GameState, now: number): void {
         // computes internally for px/py, recomputed here since render.ts
         // doesn't have access to that internal value. No effect on the
         // actual tile position/timing, just where the sprite is drawn.
-        let drawSy = sy;
+        let drawSy = sy + (wet ? WATER_DEPTH : 0);
         if (enemy.moving && def.hopHeight > 0) {
           const t = Math.min(1, (now - enemy.moveStart) / enemy.moveDur);
           drawSy -= Math.sin(t * Math.PI) * def.hopHeight;
@@ -512,8 +523,10 @@ export function render(state: GameState, now: number): void {
   {
     const sx = player.px - camX,
       sy = player.py - camY;
+    const wet = inWater(player);
     layered.push({
       y: player.py,
+      wading: wet ? { x: sx, y: sy } : undefined,
       draw: () => {
         const flashing = now < player.flashUntil;
         // a small bob halfway each step
@@ -521,6 +534,8 @@ export function render(state: GameState, now: number): void {
           player.moving && (now - player.moveStart) * 2 > player.moveDur
             ? 1
             : 0;
+        const bodySy = sy - lift + (wet ? WATER_DEPTH : 0);
+        // the hands stay up, so they and what they hold are above the water
         const drawHand = (hand: Hand) => {
           const held = getHeld(player, hand);
           if (held) drawHeld(ctx, display, held, hand, sx, sy - lift, lit);
@@ -540,7 +555,7 @@ export function render(state: GameState, now: number): void {
             sx,
             sy,
             player.dir,
-            lift,
+            sy - bodySy,
             flashing,
             lit,
           );
@@ -550,14 +565,14 @@ export function render(state: GameState, now: number): void {
             ctx,
             TILE,
             sx,
-            sy,
+            bodySy + lift,
             PLAYER_COLOR,
             PLAYER_EDGE,
             PLAYER_INSET,
           );
         if (flashing && !pixelArt) {
           ctx.fillStyle = 'rgba(255,255,255,0.5)';
-          ctx.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 4);
+          ctx.fillRect(sx + 2, bodySy + lift + 2, TILE - 4, TILE - 4);
         }
         // each hand's icon is centered on the player square's own edge —
         // left hand on the left edge, right hand on the right edge — so
@@ -619,7 +634,22 @@ export function render(state: GameState, now: number): void {
   }
 
   layered.sort((a, b) => a.y - b.y);
-  for (const entry of layered) entry.draw();
+  for (const { draw, wading } of layered) {
+    if (!wading) {
+      draw();
+      continue;
+    }
+    const x = Math.round(wading.x),
+      waterY = Math.round(wading.y) + WATERLINE;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - TILE, waterY - TILE * 3, TILE * 3, TILE * 3);
+    ctx.clip();
+    draw();
+    ctx.restore();
+    ctx.fillStyle = pixelArt ? slots['5'] : 'rgba(255,255,255,0.45)';
+    ctx.fillRect(x + 3, waterY, TILE - 6, 1); // where the water meets the body
+  }
 
   if (display.night && (display.lighting || !pixelArt))
     drawDarkness(state, camX, camY);
