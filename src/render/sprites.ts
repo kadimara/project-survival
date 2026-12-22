@@ -506,7 +506,8 @@ export type SpriteName = keyof typeof SPRITES;
 // smaller, with the pixel the hand closes around
 export const HELD: Record<
   Exclude<CarryType, 'tree' | 'cactus'>,
-  { grip: [number, number]; rows: string[] }
+  // reach: how far the arm stretches out, to keep the item off the body
+  { grip: [number, number]; reach?: number; rows: string[] }
 > = {
   stone: {
     grip: [1, 5],
@@ -643,19 +644,22 @@ export const HELD: Record<
     ],
   },
   bow: {
-    grip: [0, 5],
+    grip: [5, 6],
+    reach: 5,
     rows: [
-      '.00...',
-      '5040..',
-      '5.040.',
-      '5..040',
-      '5..040',
-      '5..040',
-      '5..040',
-      '5..040',
-      '5.040.',
-      '5040..',
-      '.00...',
+      '.000...',
+      '50440..',
+      '5.0440.',
+      '5..0440',
+      '5...040',
+      '5...040',
+      '5...040',
+      '5...040',
+      '5...040',
+      '5..0440',
+      '5.0440.',
+      '50440..',
+      '.000...',
     ],
   },
   cactusFruit: {

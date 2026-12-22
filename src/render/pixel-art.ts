@@ -178,7 +178,7 @@ export function drawHeld(
   sx: number,
   sy: number,
 ): void {
-  const { grip, rows } = HELD[type as keyof typeof HELD];
+  const { grip, reach = 0, rows } = HELD[type as keyof typeof HELD];
   const item = bake(
     display,
     'held ' + type,
@@ -191,8 +191,13 @@ export function drawHeld(
   // from the middle of the player outward
   ctx.translate(Math.round(sx) + 7, Math.round(sy) + 10);
   if (side === 'left') ctx.scale(-1, 1);
-  ctx.drawImage(item, 6 - grip[0], -grip[1]);
-  ctx.drawImage(hand, 4, -2);
+  const colors = palette(display);
+  ctx.fillStyle = colors[0];
+  ctx.fillRect(4, -2, reach, 4);
+  ctx.fillStyle = colors[3];
+  ctx.fillRect(4, -1, reach, 2);
+  ctx.drawImage(item, 6 + reach - grip[0], -grip[1]);
+  ctx.drawImage(hand, 4 + reach, -2);
   ctx.restore();
 }
 
