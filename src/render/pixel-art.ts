@@ -4,6 +4,7 @@
 import { MAP_H, MAP_W, TILE } from '../constants';
 import { OASIS } from '../worldgen/worldgen';
 import type {
+  CarryType,
   Dir,
   DisplaySettings,
   FloorType,
@@ -11,7 +12,7 @@ import type {
   ItemType,
   ObstacleType,
 } from '../types/types';
-import { SPRITES, type SpriteName } from './sprites';
+import { HELD, SPRITES, type SpriteName } from './sprites';
 
 // 0 outline .. 5 brightest (3 is the sand itself), e/f/g fire and food,
 // l firelit sand
@@ -163,6 +164,36 @@ export function drawActor(
     flip: dir === 'left',
     flash,
   });
+}
+
+const HAND = ['.00.', '0330', '0330', '.00.'];
+
+// something in the player's hand on the left or right side of the screen,
+// for a player standing on the tile at (sx,sy)
+export function drawHeld(
+  ctx: CanvasRenderingContext2D,
+  display: DisplaySettings,
+  type: CarryType,
+  side: 'left' | 'right',
+  sx: number,
+  sy: number,
+): void {
+  const { grip, rows } = HELD[type as keyof typeof HELD];
+  const item = bake(
+    display,
+    'held ' + type,
+    rows[0].length,
+    rows.length,
+    (x, y) => rows[y][x],
+  );
+  const hand = bake(display, 'hand', 4, 4, (x, y) => HAND[y][x]);
+  ctx.save();
+  // from the middle of the player outward
+  ctx.translate(Math.round(sx) + 7, Math.round(sy) + 10);
+  if (side === 'left') ctx.scale(-1, 1);
+  ctx.drawImage(item, 6 - grip[0], -grip[1]);
+  ctx.drawImage(hand, 4, -2);
+  ctx.restore();
 }
 
 // ---- ground ----

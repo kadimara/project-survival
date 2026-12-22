@@ -1,7 +1,7 @@
 // The main canvas draw loop plus the world-map overview panel. Reads
 // GameState and draws it using the low-level primitives in rendering.ts —
 // no game logic lives here, only presentation.
-import type { CarryType, Dir, GameState, Point } from '../types/types';
+import type { CarryType, Dir, GameState, Hand, Point } from '../types/types';
 import {
   carryColor,
   carryColors,
@@ -39,10 +39,10 @@ import {
 } from './rendering';
 import {
   drawActor,
+  drawHeld,
   drawSprite,
   itemMapSlot,
   palette,
-  spriteCanvas,
 } from './pixel-art';
 import type { SpriteName } from './sprites';
 import { DIRT, OASIS } from '../worldgen/worldgen';
@@ -435,7 +435,23 @@ export function render(state: GameState, now: number): void {
       y: player.py,
       draw: () => {
         const flashing = now < player.flashUntil;
-        if (pixelArt)
+        // a small bob halfway each step
+        const lift =
+          player.moving && (now - player.moveStart) * 2 > player.moveDur
+            ? 1
+            : 0;
+        const drawHand = (hand: Hand) => {
+          const held = getHeld(player, hand);
+          if (held) drawHeld(ctx, display, held, hand, sx, sy - lift);
+        };
+        // hands on the far side of the body go behind it
+        const behind = (hand: Hand) =>
+          player.dir === 'up' ||
+          (player.dir === 'left' && hand === 'right') ||
+          (player.dir === 'right' && hand === 'left');
+        const hands: Hand[] = ['left', 'right'];
+        if (pixelArt) {
+          hands.filter(behind).forEach(drawHand);
           drawActor(
             ctx,
             display,
@@ -443,13 +459,11 @@ export function render(state: GameState, now: number): void {
             sx,
             sy,
             player.dir,
-            // a small bob halfway each step
-            player.moving && (now - player.moveStart) * 2 > player.moveDur
-              ? 1
-              : 0,
+            lift,
             flashing,
           );
-        else
+          hands.filter((hand) => !behind(hand)).forEach(drawHand);
+        } else
           drawSquareEntity(
             ctx,
             TILE,
@@ -468,24 +482,8 @@ export function render(state: GameState, now: number): void {
         // they read as held to the character's sides rather than floating
         // above the head
         const drawHandIcon = (held: CarryType | null, edgeX: number) => {
-          if (!held) return;
+          if (!held || pixelArt) return;
           const midY = sy + TILE / 2;
-          if (pixelArt) {
-            const size = held === 'sword' || held === 'bow' ? TILE : 10;
-            ctx.save();
-            ctx.translate(Math.round(edgeX), Math.round(midY + 2 - size / 2));
-            // mirrored in the left hand, so a weapon points away from the body
-            if (edgeX === sx) ctx.scale(-1, 1);
-            ctx.drawImage(
-              spriteCanvas(display, held as SpriteName),
-              -size / 2,
-              0,
-              size,
-              size,
-            );
-            ctx.restore();
-            return;
-          }
           if (held === 'sword' || held === 'bow') {
             const box = Math.round(TILE * 0.5);
             const drawIcon = held === 'sword' ? drawSwordIcon : drawBowIcon;
