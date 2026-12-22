@@ -16,8 +16,8 @@ import { HELD, SPRITES, type SpriteName } from './sprites';
 
 // 16 colors, one letter each: 0 outline, 5 cream, s/S sand, q/r/R rock,
 // w/W wood and earth, g/G leaves, b/B water, e/f/y red, orange and yellow.
-// Night has a bluish version of each, and fire a reddish one for the things
-// it lights up at night.
+// Night has a bluish version of each, but only 13 different ones: s = q, S = r
+// and R = W. Fire has a reddish version for the things it lights up at night.
 type Light = 'day' | 'night' | 'fire';
 const PALETTES: Record<Light, Record<string, string>> = {
   day: {
@@ -42,12 +42,12 @@ const PALETTES: Record<Light, Record<string, string>> = {
     0: '#0b0d1c',
     5: '#c3cdea',
     s: '#4f5c7c',
-    S: '#424d6b',
-    q: '#5a6a90',
-    r: '#38445f',
-    R: '#262f49',
+    S: '#3d4865',
+    q: '#4f5c7c',
+    r: '#3d4865',
+    R: '#2a2d47',
     w: '#4a4363',
-    W: '#2e2a45',
+    W: '#2a2d47',
     g: '#2f5f62',
     G: '#1d3f4c',
     b: '#1c4e7f',
