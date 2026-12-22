@@ -68,7 +68,7 @@ const LIGHT_RINGS = [0.08, 0.1, 0.14, 0.2, 0.27, 0.36, 0.45, 0.55];
 let nightCanvas: HTMLCanvasElement | null = null;
 
 // night: almost black, except around fires. The player only gets enough light
-// to see themselves. Without lighting it's an even, much lighter dark.
+// to see the tiles next to them. Without lighting it's an even, much lighter dark.
 function drawDarkness(state: GameState, camX: number, camY: number): void {
   const { canvas, ctx, display } = state.refs;
   if (!display.lighting) {
@@ -96,7 +96,7 @@ function drawDarkness(state: GameState, camX: number, camY: number): void {
       night.fill();
     });
   };
-  light(state.player.px, state.player.py, 1.3, 0.3);
+  light(state.player.px, state.player.py, 2.5, 0.35);
   for (const { x, y } of state.campfires.values())
     light(x * TILE, y * TILE, 7.5, 1);
   for (const { x, y } of state.furnaces.values())
