@@ -16,8 +16,10 @@ import { HELD, SPRITES, type SpriteName } from './sprites';
 
 // 16 colors, one letter each: 0 outline, 5 cream, s/S sand, q/r/R rock,
 // w/W wood and earth, g/G leaves, b/B water, e/f/y red, orange and yellow.
-// Night has a bluish version of each.
-const PALETTES: Record<'day' | 'night', Record<string, string>> = {
+// Night has a bluish version of each, and fire a reddish one for the things
+// it lights up at night.
+type Light = 'day' | 'night' | 'fire';
+const PALETTES: Record<Light, Record<string, string>> = {
   day: {
     0: '#2a1f24',
     5: '#f5ead0',
@@ -54,10 +56,31 @@ const PALETTES: Record<'day' | 'night', Record<string, string>> = {
     f: '#d98468',
     y: '#f3dfa6',
   },
+  fire: {
+    0: '#3b1d18',
+    5: '#ffdcae',
+    s: '#f2a468',
+    S: '#dd7c3f',
+    q: '#d18c67',
+    r: '#a56c52',
+    R: '#754a38',
+    w: '#c05a29',
+    W: '#7f391d',
+    g: '#8b8431',
+    G: '#545923',
+    b: '#598478',
+    B: '#3e5a5e',
+    e: '#c8402f',
+    f: '#f0953a',
+    y: '#ffd968',
+  },
 };
 
-export const palette = (display: DisplaySettings) =>
-  PALETTES[display.night ? 'night' : 'day'];
+// the display settings, or those for the firelit version of a picture
+type Look = DisplaySettings & { firelit?: boolean };
+const lightOf = (look: Look): Light =>
+  look.firelit ? 'fire' : look.night ? 'night' : 'day';
+export const palette = (look: Look) => PALETTES[lightOf(look)];
 
 // color slot per kind of tile/item on the world map
 export const MAP_SLOTS: Record<ObstacleType | FloorType, string> = {
@@ -78,13 +101,13 @@ const cache = new Map<string, HTMLCanvasElement>();
 
 // paints a canvas once per palette from a "which slot goes at (x,y)" function
 function bake(
-  display: DisplaySettings,
+  display: Look,
   name: string,
   w: number,
   h: number,
   slotAt: (x: number, y: number) => string,
 ): HTMLCanvasElement {
-  const key = (display.night ? 'night ' : 'day ') + name;
+  const key = lightOf(display) + ' ' + name;
   let canvas = cache.get(key);
   if (canvas) return canvas;
   canvas = document.createElement('canvas');
@@ -139,7 +162,7 @@ const FIRE_RADIUS = { campfire: 4.6, furnace: 3.2 }; // in tiles, on the sand
 const fireLight = (radius: number, px: number, py: number) =>
   Math.max(0, 1 - Math.hypot(px - GLOW / 2, py - GLOW / 2) / TILE / radius);
 
-// where firelight shows day colors at night: on things it reaches further out
+// where firelight shows at night: on things it reaches further out
 // than on the sand and the shadows on it, which turn reddish first
 const LIT = {
   things: (type: Fire['type'], px: number, py: number) =>
@@ -160,8 +183,8 @@ export const onLitSand = (fires: Fire[], x: number, y: number) =>
 
 let litCanvas: HTMLCanvasElement | null = null;
 
-// draws a picture and, at night, its day colors on top of it wherever
-// firelight reaches, thinning out dot by dot with the distance to the fire
+// draws a picture and, at night, its firelit colors on top of it wherever
+// firelight reaches (sand and its shadows get their day colors), thinning out dot by dot with the distance to the fire
 function paint(
   ctx: CanvasRenderingContext2D,
   display: DisplaySettings,
@@ -201,7 +224,11 @@ function paint(
         left < width && top < height && left > -GLOW && top > -GLOW,
     );
   if (near.length === 0) return;
-  const day = { ...display, night: false };
+  const bright: Look = {
+    ...display,
+    night: false,
+    firelit: surface === 'things',
+  };
   litCanvas ??= document.createElement('canvas');
   // setting the size also clears it
   litCanvas.width = width;
@@ -209,14 +236,14 @@ function paint(
   const lit = litCanvas.getContext('2d')!;
   for (const { type, left, top } of near)
     lit.drawImage(
-      bake(day, `${type} light on ${surface}`, GLOW, GLOW, (px, py) =>
+      bake(bright, `${type} light on ${surface}`, GLOW, GLOW, (px, py) =>
         LIT[surface](type, px, py) ? '0' : '.',
       ),
       left,
       top,
     );
   lit.globalCompositeOperation = 'source-in';
-  draw(lit, picture(day), 0, 0);
+  draw(lit, picture(bright), 0, 0);
   ctx.drawImage(litCanvas, x, y);
 }
 
