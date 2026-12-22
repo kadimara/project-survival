@@ -34,7 +34,7 @@ import type {
   Smelter,
   Tree,
 } from '../types/types';
-import { MAP_H, MAP_W, PLAYER_MAX_HP, TICK_MS } from '../constants';
+import { MAP_H, MAP_W, PLAYER_MAX_HP, TICK_MS, TILE } from '../constants';
 import { buildMap, mulberry32 } from '../worldgen/worldgen';
 import { buildGroundAtlas, buildWorldMapAtlas } from '../render/ground-atlas';
 import { makeEnemy } from '../entities/entities';
@@ -250,8 +250,6 @@ function decodeItems(flat: number[]): Map<string, Item> {
 interface SavedEnemy {
   tileX: number;
   tileY: number;
-  px: number;
-  py: number;
   dir: Dir;
   hp: number;
   maxHp: number;
@@ -267,8 +265,6 @@ interface SavedEnemy {
 interface SavedPlayer {
   tileX: number;
   tileY: number;
-  px: number;
-  py: number;
   dir: Dir;
   // optional: absent on saves from before dual-wielding existed — defaults
   // to an empty hand on load (see loadGame below)
@@ -308,27 +304,19 @@ export function saveGame(state: GameState): void {
     groundItems: encodeItems(state.items),
     smelters: Array.from(state.smelters.entries()),
     campfireJobs: Array.from(state.campfireJobs.entries()),
-    // the training dummy (Infinity hp, doesn't survive JSON) is re-created
-    // fresh on load instead of being persisted, see loadGame below
-    enemies: state.enemies
-      .filter((e) => !e.stationary)
-      .map((e) => ({
-        tileX: e.tileX,
-        tileY: e.tileY,
-        px: e.px,
-        py: e.py,
-        dir: e.dir,
-        hp: e.hp,
-        maxHp: e.maxHp,
-        type: e.type,
-        home: e.home,
-        carrying: e.carrying,
-      })),
+    enemies: state.enemies.map((e) => ({
+      tileX: e.tileX,
+      tileY: e.tileY,
+      dir: e.dir,
+      hp: e.hp,
+      maxHp: e.maxHp,
+      type: e.type,
+      home: e.home,
+      carrying: e.carrying,
+    })),
     player: {
       tileX: state.player.tileX,
       tileY: state.player.tileY,
-      px: state.player.px,
-      py: state.player.py,
       dir: state.player.dir,
       heldLeft: state.player.heldLeft,
       heldRight: state.player.heldRight,
@@ -342,14 +330,6 @@ export function saveGame(state: GameState): void {
   } catch {
     // best-effort — storage full/unavailable/private-browsing, nothing to recover
   }
-}
-
-export function hasSavedGame(): boolean {
-  return localStorage.getItem(SAVE_KEY) !== null;
-}
-
-export function clearSavedGame(): void {
-  localStorage.removeItem(SAVE_KEY);
 }
 
 // rebuilds a full GameState from a snapshot, or returns null if there's no
@@ -382,8 +362,8 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
   const player: Player = {
     tileX: sp.tileX,
     tileY: sp.tileY,
-    px: sp.px,
-    py: sp.py,
+    px: sp.tileX * TILE,
+    py: sp.tileY * TILE,
     dir: sp.dir,
     moving: false,
     moveStart: 0,
@@ -398,7 +378,6 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
     pendingAction: null,
     pendingUseLeft: false,
     pendingUseRight: false,
-    attacked: false,
     attackTarget: null,
     attackHand: null,
     nextAttackAt: 0,
@@ -415,17 +394,12 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
       se.tileY,
       se.home ?? null,
     );
-    e.px = se.px;
-    e.py = se.py;
     e.dir = se.dir;
     e.hp = se.hp;
     e.maxHp = se.maxHp;
     e.carrying = se.carrying ?? null;
     return e;
   });
-  // the training dummy is disabled for now — see spawnEnemies in
-  // entities/entities.ts for the same call-site removal
-
   const state: GameState = {
     refs,
     // old saves predate the tick clock — default to 0, same as a fresh game

@@ -55,7 +55,6 @@ function assertWorldWasReset(state: ReturnType<typeof createTestGameState>) {
   expect(player.attackTarget).toBeNull();
   expect(player.attackHand).toBeNull();
   expect(player.path).toEqual([]);
-  expect(player.attacked).toBe(false);
   expect(player.flashUntil).toBe(0);
   expect(state.smelters.size).toBe(0);
   expect(state.furnaces.size).toBe(0);
@@ -111,21 +110,6 @@ describe('damagePlayer', () => {
     const hud = createTestHudRefs();
     damagePlayer(state, hud, 999, 1000);
     assertWorldWasReset(state);
-  });
-
-  it('sets attacked = true on a non-lethal hit', () => {
-    const state = createTestGameState();
-    const hud = createTestHudRefs();
-    damagePlayer(state, hud, 10, 1000);
-    expect(state.player.attacked).toBe(true);
-  });
-
-  it('does not set attacked = true on a lethal hit', () => {
-    const state = createTestGameState();
-    state.player.hp = 5;
-    const hud = createTestHudRefs();
-    damagePlayer(state, hud, 999, 1000);
-    expect(state.player.attacked).toBe(false);
   });
 
   it('retaliates against the attacker on a non-lethal hit, interrupting any pending path/action', () => {

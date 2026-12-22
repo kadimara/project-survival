@@ -83,7 +83,6 @@ export function createTestPlayer(overrides?: Partial<Player>): Player {
     pendingAction: null,
     pendingUseLeft: false,
     pendingUseRight: false,
-    attacked: false,
     attackTarget: null,
     attackHand: null,
     nextAttackAt: 0,

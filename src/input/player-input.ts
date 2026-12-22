@@ -27,6 +27,7 @@ export function setupPlayerInput(state: GameState): void {
   // a keyup that happens while another window has focus never reaches us
   window.addEventListener('blur', releaseAllKeys);
   window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement) return; // typing a seed
     // browser shortcut, not movement — macOS also swallows the keyup of any
     // key released while Cmd is down
     if (e.ctrlKey || e.metaKey) {

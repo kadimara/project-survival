@@ -11,7 +11,6 @@ import type {
   Point,
 } from '../types/types';
 import {
-  BERRY_BUSH_GROW_TICKS,
   carryColor,
   carryColors,
   FLOOR_DEFS,
@@ -38,10 +37,11 @@ import {
   setObstacle,
   setOccupant,
   spawnFloatingText,
+  takeItem,
   terrainWalkable,
 } from '../state/state';
 import { OASIS } from '../worldgen/worldgen';
-import { startStep } from '../entities/entities';
+import { dirBetween, startStep } from '../entities/entities';
 import {
   bfsToAdjacent,
   findPath,
@@ -100,6 +100,23 @@ export function tryPlayerStep(
   player.nextMoveAt =
     state.tick + (enteringWater ? PLAYER_WATER_MOVE_TICKS : 1);
   return true;
+}
+
+// takes the next step of player.path, if one is due. The step is only shifted
+// off once it's actually taken, so a tick still on cooldown (see
+// Player.nextMoveAt) leaves the path untouched; a blocked step drops the path.
+export function stepAlongPath(
+  state: GameState,
+  hud: HudRefs,
+  walkable: Walkable,
+): void {
+  const { player } = state;
+  if (!player.path.length || state.tick < player.nextMoveAt) return;
+  const next = player.path[0];
+  const dir = dirBetween(player.tileX, player.tileY, next.x, next.y);
+  if (tryPlayerStep(state, hud, next.x, next.y, dir, walkable))
+    player.path.shift();
+  else player.path = [];
 }
 
 export function tryMove(
@@ -177,13 +194,8 @@ export function doPickup(
   // whatever produced it (a berryBush) behind
   const item = state.items.get(key);
   if (item) {
-    state.items.delete(key);
+    takeItem(state, x, y);
     setHeld(player, hand, item.type);
-    // harvesting a berry restarts its still-standing berryBush's grow
-    // timer, so the same bush keeps producing as long as it's kept picked
-    const producingBush = state.berryBushes.get(key);
-    if (producingBush)
-      producingBush.readyAt = state.tick + BERRY_BUSH_GROW_TICKS;
     spawnFloatingText(
       state,
       player,
@@ -394,6 +406,7 @@ export function trySelectPickup(
   clearAttackTarget(player);
   if (isAdjacent(player.tileX, player.tileY, x, y)) {
     player.pendingAction = { type: 'pickup', x, y, hand };
+    player.path = [];
     return;
   }
   const path = bfsToAdjacent(player.tileX, player.tileY, x, y, walkable);
@@ -430,6 +443,7 @@ export function tryPlaceAt(
   clearAttackTarget(player);
   if (isAdjacent(player.tileX, player.tileY, x, y)) {
     player.pendingAction = { type: 'place', x, y, hand };
+    player.path = [];
     return;
   }
   const path = bfsToAdjacent(player.tileX, player.tileY, x, y, walkable);
@@ -437,12 +451,6 @@ export function tryPlaceAt(
     player.pendingAction = { type: 'place', x, y, hand };
     player.path = path;
   }
-}
-
-// consumes the attack interrupt: the player is meant to stand and fight, not
-// flee, so getting hit doesn't change anything about the current action.
-export function handlePlayerAttacked(state: GameState): void {
-  state.player.attacked = false;
 }
 
 // ---- attack a targeted enemy or tree ----

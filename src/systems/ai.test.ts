@@ -5,118 +5,14 @@ import {
   createTestHudRefs,
 } from '../test/fixtures';
 import {
-  DUMMY_ATK_COOLDOWN_TICKS,
+  BERRY_BUSH_GROW_TICKS,
   ENEMY_DEFS,
   FOOD_HEAL_AMOUNTS,
 } from '../constants';
+import { walkable } from '../state/state';
 import { updateEnemy } from './ai';
 
 const alwaysWalkable = () => true;
-
-describe('updateEnemy: stationary (training dummy)', () => {
-  it('never moves, even when the player is out of range', () => {
-    const state = createTestGameState();
-    const hud = createTestHudRefs();
-    const dummy = createTestEnemy(10, 10, {
-      type: 'boulderGuardian',
-      stationary: true,
-      hp: Infinity,
-      maxHp: Infinity,
-    });
-    state.player.tileX = 0;
-    state.player.tileY = 0;
-
-    updateEnemy(state, hud, dummy, 1000, alwaysWalkable);
-
-    expect(dummy.tileX).toBe(10);
-    expect(dummy.tileY).toBe(10);
-    expect(dummy.moving).toBe(false);
-    expect(dummy.path).toEqual([]);
-  });
-
-  it('does not path toward the player even when sighted but not adjacent', () => {
-    const state = createTestGameState();
-    const hud = createTestHudRefs();
-    const dummy = createTestEnemy(10, 10, {
-      type: 'boulderGuardian',
-      stationary: true,
-      hp: Infinity,
-      maxHp: Infinity,
-    });
-    state.player.tileX = 11; // within aggro radius, but not adjacent (2 tiles away)
-    state.player.tileY = 12;
-
-    updateEnemy(state, hud, dummy, 1000, alwaysWalkable);
-
-    expect(dummy.tileX).toBe(10);
-    expect(dummy.tileY).toBe(10);
-    expect(dummy.path).toEqual([]);
-  });
-
-  it('retaliates when the player is adjacent', () => {
-    const state = createTestGameState();
-    const hud = createTestHudRefs();
-    const dummy = createTestEnemy(10, 10, {
-      type: 'boulderGuardian',
-      stationary: true,
-      hp: Infinity,
-      maxHp: Infinity,
-    });
-    state.player.tileX = 11;
-    state.player.tileY = 10;
-    const hpBefore = state.player.hp;
-
-    // nextAttackAt starts at tick 0, same as state.tick, so the first
-    // retaliation is never blocked by cooldown — cooldowns are gated on
-    // state.tick, not the `now` wall-clock param, so cadence stays exact
-    // regardless of frame timing
-    updateEnemy(state, hud, dummy, 1000, alwaysWalkable);
-
-    expect(state.player.hp).toBe(
-      hpBefore - ENEMY_DEFS.boulderGuardian.atkDamage,
-    );
-    expect(dummy.nextAttackAt).toBe(DUMMY_ATK_COOLDOWN_TICKS);
-  });
-
-  it('uses DUMMY_ATK_COOLDOWN_TICKS (slower than a regular enemy) between retaliations', () => {
-    const state = createTestGameState();
-    const hud = createTestHudRefs();
-    const dummy = createTestEnemy(10, 10, {
-      type: 'boulderGuardian',
-      stationary: true,
-      hp: Infinity,
-      maxHp: Infinity,
-    });
-    state.player.tileX = 11;
-    state.player.tileY = 10;
-
-    updateEnemy(state, hud, dummy, 1000, alwaysWalkable); // first hit at tick 0
-    const hpAfterFirstHit = state.player.hp;
-
-    // long enough to beat a regular enemy's cooldown, but not the dummy's
-    // (nextAttackAt is DUMMY_ATK_COOLDOWN_TICKS after the first hit)
-    state.tick = ENEMY_DEFS.boulderGuardian.atkCooldownTicks + 1;
-    updateEnemy(state, hud, dummy, 1000, alwaysWalkable);
-    expect(state.player.hp).toBe(hpAfterFirstHit); // still on cooldown, no second hit
-
-    state.tick = DUMMY_ATK_COOLDOWN_TICKS;
-    updateEnemy(state, hud, dummy, 1000, alwaysWalkable);
-    expect(state.player.hp).toBe(
-      hpAfterFirstHit - ENEMY_DEFS.boulderGuardian.atkDamage,
-    );
-  });
-
-  it('never dies from damage — hp stays Infinity', () => {
-    const dummy = createTestEnemy(10, 10, {
-      type: 'boulderGuardian',
-      stationary: true,
-      hp: Infinity,
-      maxHp: Infinity,
-    });
-    dummy.hp -= 999999;
-    expect(dummy.hp).toBe(Infinity);
-  });
-});
 
 describe('updateEnemy: wander anchoring', () => {
   // ai.ts's wander branch draws its offset from plain Math.random() (not an
@@ -134,7 +30,7 @@ describe('updateEnemy: wander anchoring', () => {
     const hud = createTestHudRefs();
     state.player.hp = 0; // never sighted, so this stays in the wander branch
     const home = { x: 10, y: 10 };
-    const guardian = createTestEnemy(100, 100, {
+    const guardian = createTestEnemy(20, 20, {
       type: 'boulderGuardian',
       home,
       nextWanderAt: 0,
@@ -320,6 +216,57 @@ describe('updateEnemy: jerboa flee/forage', () => {
     expect(text?.color).toBe('#7fd47f');
   });
 
+  it('walks up to a berry on its solid bush, takes it, and restarts the bush', () => {
+    const state = createTestGameState();
+    const hud = createTestHudRefs();
+    const jerboa = createTestEnemy(100, 100, { nextWanderAt: 0 });
+    state.obstacles.set('105,100', 'berryBush');
+    state.berryBushes.set('105,100', { x: 105, y: 100, readyAt: 0 });
+    state.items.set('105,100', { x: 105, y: 100, type: 'berry' });
+    state.player.tileX = 101; // near enough that the thief is still carrying
+    state.player.tileY = 105;
+    const isWalkable = (x: number, y: number) => walkable(state, x, y);
+
+    for (let i = 1; i <= 5; i++) {
+      state.tick++;
+      updateEnemy(state, hud, jerboa, i * 250, isWalkable);
+    }
+
+    expect(jerboa.carrying).toBe('berry');
+    expect(state.items.size).toBe(0);
+    expect(state.obstacles.get('105,100')).toBe('berryBush');
+    expect(state.berryBushes.get('105,100')!.readyAt).toBe(
+      state.tick + BERRY_BUSH_GROW_TICKS,
+    );
+  });
+
+  it('leaves loose food one tile away alone until it stands on it', () => {
+    const state = createTestGameState();
+    const jerboa = createTestEnemy(100, 100, { nextWanderAt: Infinity });
+    state.items.set('101,100', { x: 101, y: 100, type: 'meat' });
+
+    updateEnemy(state, createTestHudRefs(), jerboa, 1000, alwaysWalkable);
+
+    expect(jerboa.carrying).toBeNull();
+    expect(state.items.size).toBe(1);
+  });
+
+  it('keeps wandering when the sensed food is walled in', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const state = createTestGameState();
+    const jerboa = createTestEnemy(100, 100, { nextWanderAt: 0 });
+    state.items.set('106,100', { x: 106, y: 100, type: 'meat' });
+    for (const key of ['105,100', '107,100', '106,99', '106,101'])
+      state.obstacles.set(key, 'stone');
+
+    updateEnemy(state, createTestHudRefs(), jerboa, 1000, (x, y) =>
+      walkable(state, x, y),
+    );
+
+    expect(jerboa.moving).toBe(true);
+    expect(state.items.size).toBe(1);
+  });
+
   it('boulderGuardian never forages or flees (regression guard)', () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();
@@ -351,22 +298,19 @@ describe('updateEnemy: mid-move (tick-based)', () => {
     // it's only updated once per frame, after all drained ticks run).
     const state = createTestGameState();
     const hud = createTestHudRefs();
-    const dummy = createTestEnemy(10, 10, {
+    const guardian = createTestEnemy(10, 10, {
       type: 'boulderGuardian',
-      stationary: true,
       moving: true,
-      hp: Infinity,
-      maxHp: Infinity,
     });
     state.player.tileX = 11;
     state.player.tileY = 10;
     const hpBefore = state.player.hp;
 
-    updateEnemy(state, hud, dummy, 1000, alwaysWalkable);
+    updateEnemy(state, hud, guardian, 1000, alwaysWalkable);
 
     expect(state.player.hp).toBe(
       hpBefore - ENEMY_DEFS.boulderGuardian.atkDamage,
     );
-    expect(dummy.moving).toBe(true); // animation state is untouched by this function
+    expect(guardian.moving).toBe(true); // animation state is untouched by this function
   });
 });

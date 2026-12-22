@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadGame, SAVE_KEY, saveGame } from './persistence';
-import { createTestGameState, createTestRefs } from '../test/fixtures';
+import {
+  createTestEnemy,
+  createTestGameState,
+  createTestRefs,
+} from '../test/fixtures';
+import { FLOOR_DEFS, ITEM_DEFS, OBSTACLE_DEFS, TILE } from '../constants';
+import type { FloorType, ItemType, ObstacleType } from '../types/types';
 
 vi.mock('../render/ground-atlas', () => ({
   buildGroundAtlas: vi.fn(),
@@ -21,18 +27,61 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('loadGame', () => {
-  it('restores what saveGame wrote', () => {
-    const state = createTestGameState();
-    state.obstacles.set('3,4', 'furnace');
-    state.items.set('5,6', { x: 5, y: 6, type: 'ore' });
-    state.player.heldLeft = 'sword';
+  it('restores every obstacle, floor, item and enemy type', () => {
+    const state = createTestGameState({ seed: 7, tick: 42 });
+    Object.keys(OBSTACLE_DEFS).forEach((type, x) =>
+      state.obstacles.set(x + ',1', type as ObstacleType),
+    );
+    Object.keys(FLOOR_DEFS).forEach((type, x) =>
+      state.floor.set(x + ',2', type as FloorType),
+    );
+    Object.keys(ITEM_DEFS).forEach((type, x) =>
+      state.items.set(x + ',3', { x, y: 3, type: type as ItemType }),
+    );
+    state.smelters.set('4,4', { x: 4, y: 4, item: 'ore', readyAt: 50 });
+    state.campfireJobs.set('5,5', { x: 5, y: 5, item: 'wood', readyAt: 60 });
+    state.enemies = [
+      createTestEnemy(8, 8, { carrying: 'berry', hp: 2 }),
+      createTestEnemy(9, 9, { type: 'boulderGuardian', home: { x: 9, y: 8 } }),
+    ];
+    Object.assign(state.player, {
+      hp: 33,
+      heldLeft: 'sword',
+      heldRight: 'soil',
+    });
     saveGame(state);
 
     const loaded = loadGame(createTestRefs())!;
 
-    expect(loaded.obstacles).toEqual(state.obstacles);
-    expect(loaded.items).toEqual(state.items);
-    expect(loaded.player.heldLeft).toBe('sword');
+    for (const key of [
+      'seed',
+      'tick',
+      'obstacles',
+      'floor',
+      'items',
+      'smelters',
+      'campfireJobs',
+    ] as const)
+      expect(loaded[key]).toEqual(state[key]);
+    expect(loaded.player).toMatchObject({
+      hp: 33,
+      heldLeft: 'sword',
+      heldRight: 'soil',
+    });
+    expect(loaded.enemies).toMatchObject([
+      { type: 'jerboa', tileX: 8, hp: 2, carrying: 'berry' },
+      { type: 'boulderGuardian', tileX: 9, home: { x: 9, y: 8 } },
+    ]);
+  });
+
+  it('puts a player saved mid-step squarely on their tile', () => {
+    const state = createTestGameState();
+    state.player.px -= 10;
+    saveGame(state);
+
+    const { player } = loadGame(createTestRefs())!;
+
+    expect(player.px).toBe(player.tileX * TILE);
   });
 
   it.each([

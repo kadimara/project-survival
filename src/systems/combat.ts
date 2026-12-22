@@ -253,7 +253,6 @@ export function damagePlayer(
     resetGame(state, hud);
     return;
   }
-  player.attacked = true;
   // retaliate against whoever just hit us, interrupting whatever the
   // player was doing (walking, hauling toward a pending pickup/place).
   // Deliberately doesn't go through setAttackTarget: this isn't

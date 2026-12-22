@@ -92,7 +92,7 @@ export function isSolid(state: GameState, x: number, y: number): boolean {
 // a fresh, full-hp tree at (x,y) — used both by world-gen (buildWorldLayers
 // below, via setObstacle) and by persistence.ts's decodeObstacleGrid.
 // Defined here rather than in entities/entities.ts (which has the
-// equivalent makeEnemy/makeDummyEnemy factories) so this module doesn't
+// equivalent makeEnemy factory) so this module doesn't
 // need to import entities.ts and reintroduce the import cycle the module
 // layout deliberately avoids (entities.ts already imports one-way from
 // this file). A tree never moves, so px/py are just a static snapshot of
@@ -262,6 +262,16 @@ export function itemAt(
   y: number,
 ): Item | undefined {
   return state.items.get(x + ',' + y);
+}
+
+// removes the loose item at (x,y). Taking a berry off its still-standing
+// berryBush restarts the bush's grow timer, so the same bush keeps producing
+// as long as it's kept picked — by the player or by a jerboa.
+export function takeItem(state: GameState, x: number, y: number): void {
+  const key = x + ',' + y;
+  state.items.delete(key);
+  const bush = state.berryBushes.get(key);
+  if (bush) bush.readyAt = state.tick + BERRY_BUSH_GROW_TICKS;
 }
 
 // single occupancy check across both layers — replaces the repeated
@@ -654,7 +664,6 @@ export function regenerateWorld(
   player.pendingAction = null;
   clearAttackTarget(player);
   player.path = [];
-  player.attacked = false;
   player.moving = false;
   player.tileX = SPAWN_X;
   player.tileY = SPAWN_Y;
@@ -717,7 +726,6 @@ export function createGameState(
       pendingAction: null,
       pendingUseLeft: false,
       pendingUseRight: false,
-      attacked: false,
       attackTarget: null,
       attackHand: null,
       nextAttackAt: 0,

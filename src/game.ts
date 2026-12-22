@@ -37,10 +37,9 @@ import {
   computeClickPath,
   doPickup,
   doPlace,
-  handlePlayerAttacked,
+  stepAlongPath,
   tryMove,
   tryPlaceAt,
-  tryPlayerStep,
   trySelectPickup,
   useHeldItem,
 } from './systems/player-actions';
@@ -277,7 +276,12 @@ export function initColonyGame(): void {
   canvas.addEventListener(
     'touchstart',
     (e) => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        // a second finger is a gesture, not a tap or long-press
+        touchMoved = true;
+        clearLongPressTimer();
+        return;
+      }
       e.preventDefault();
       const touch = e.touches[0];
       touchStartX = touch.clientX;
@@ -360,6 +364,7 @@ export function initColonyGame(): void {
 
   // ---- keyboard shortcuts ----
   window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement) return; // typing a seed
     if (e.key === '+' || e.key === '=') applyZoom(state, state.zoomIndex - 1);
     if (e.key === '-' || e.key === '_') applyZoom(state, state.zoomIndex + 1);
     if (e.key === 'm' || e.key === 'M')
@@ -389,7 +394,6 @@ export function initColonyGame(): void {
   function simulateTick(now: number): void {
     state.tick++;
     const { player } = state;
-    handlePlayerAttacked(state);
     // resolved unconditionally, every tick, independent of the
     // movement/attack/pendingAction chain below — using an item (e.g.
     // healing) must work even mid-chase or mid-attack, not get starved by
@@ -403,19 +407,12 @@ export function initColonyGame(): void {
       useHeldItem(state, hud, 'right');
       player.pendingUseRight = false;
     }
-    // stepping onto water leaves the player unable to move again for a few
-    // extra ticks (see Player.nextMoveAt in types.ts, set by tryPlayerStep)
-    // — every path-consuming branch below only shifts a step off
-    // player.path once it knows the step will actually be taken, so a tick
-    // that's still on cooldown leaves the path untouched instead of
-    // silently dropping the queued step
-    const canStepNow = state.tick >= player.nextMoveAt;
     const dir = heldDir();
     if (dir) {
       player.path = [];
       player.pendingAction = null;
       clearAttackTarget(player);
-      if (canStepNow) tryMove(state, hud, dir, walkableFn);
+      if (state.tick >= player.nextMoveAt) tryMove(state, hud, dir, walkableFn);
     } else if (player.attackTarget && player.attackTarget.hp > 0) {
       const t = player.attackTarget;
       // a ranged weapon (weaponRange > 1, see WEAPON_DEFS in constants.ts)
@@ -433,6 +430,7 @@ export function initColonyGame(): void {
           (x, y) => isSolid(state, x, y),
         )
       ) {
+        player.path = [];
         player.dir = dirBetween(player.tileX, player.tileY, t.tileX, t.tileY);
         attemptPlayerAttack(state, hud, now);
       } else {
@@ -447,13 +445,7 @@ export function initColonyGame(): void {
           if (p.length) player.path = p;
           else clearAttackTarget(player);
         }
-        if (player.path.length && canStepNow) {
-          const next = player.path[0];
-          const dir = dirBetween(player.tileX, player.tileY, next.x, next.y);
-          if (tryPlayerStep(state, hud, next.x, next.y, dir, walkableFn))
-            player.path.shift();
-          else player.path = [];
-        }
+        stepAlongPath(state, hud, walkableFn);
       }
     } else if (player.pendingAction) {
       // click-to-pickup/place: same shape as the attack-chase branch above —
@@ -467,23 +459,13 @@ export function initColonyGame(): void {
         else doPlace(state, hud, pa.x, pa.y, pa.hand);
         player.pendingAction = null;
       } else if (player.path.length) {
-        if (canStepNow) {
-          const next = player.path[0];
-          const dir = dirBetween(player.tileX, player.tileY, next.x, next.y);
-          if (tryPlayerStep(state, hud, next.x, next.y, dir, walkableFn))
-            player.path.shift();
-          else player.path = [];
-        }
+        stepAlongPath(state, hud, walkableFn);
       } else {
         // path exhausted without ever reaching adjacency — give up quietly
         player.pendingAction = null;
       }
-    } else if (player.path.length && canStepNow) {
-      const next = player.path[0];
-      const dir = dirBetween(player.tileX, player.tileY, next.x, next.y);
-      if (tryPlayerStep(state, hud, next.x, next.y, dir, walkableFn))
-        player.path.shift();
-      else player.path = [];
+    } else {
+      stepAlongPath(state, hud, walkableFn);
     }
 
     updateBerryBushes(state);

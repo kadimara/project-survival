@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_BFS_TILES,
   bfsToAdjacent,
   findPath,
   hasLineOfSight,
@@ -110,6 +111,23 @@ describe('bfsToAdjacent', () => {
     const walkable = makeWalkable([]);
     const path = bfsToAdjacent(5, 3, 5, 5, walkable);
     expect(path).toEqual([{ x: 5, y: 4 }]);
+  });
+});
+
+describe('unreachable goals', () => {
+  it('gives up instead of searching the whole map', () => {
+    let calls = 0;
+    const walledIn = (x: number, y: number) => {
+      calls++;
+      return !(Math.abs(x - 50) + Math.abs(y) === 1 && x !== 0);
+    };
+
+    expect(findPath(0, 0, 50, 0, walledIn)).toEqual([]);
+    expect(calls).toBeLessThan(MAX_BFS_TILES * 5);
+  });
+
+  it('still reaches the far corner of the widest zoom level', () => {
+    expect(findPath(0, 0, 32, 32, () => true)).toHaveLength(64);
   });
 });
 

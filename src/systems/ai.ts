@@ -3,14 +3,13 @@
 // type (see ENEMY_DEFS.fleesOnSight in constants.ts).
 import type { Enemy, GameState, HudRefs, Item, Player } from '../types/types';
 import {
-  DUMMY_ATK_COOLDOWN_TICKS,
   ENEMY_DEFS,
   ENEMY_LOSE_AGGRO_MS,
   ENEMY_REPATH_MS,
   FOOD_HEAL_AMOUNTS,
   HIT_FLASH_MS,
 } from '../constants';
-import { isSolid, itemAt, spawnFloatingText } from '../state/state';
+import { isSolid, itemAt, spawnFloatingText, takeItem } from '../state/state';
 import { dirBetween, startStep } from '../entities/entities';
 import {
   bfsToAdjacent,
@@ -64,6 +63,24 @@ function findNearestFoodItem(
   return best;
 }
 
+// food this enemy can grab from where it stands: on its own tile, or one
+// tile away when it sits on something solid (a berry on its bush, meat on a
+// campfire) — the same reach the player has
+function foodInReach(state: GameState, enemy: Enemy): Item | undefined {
+  const { tileX: x, tileY: y } = enemy;
+  return [
+    itemAt(state, x, y),
+    ...[
+      [x, y - 1],
+      [x, y + 1],
+      [x - 1, y],
+      [x + 1, y],
+    ].map(([nx, ny]) =>
+      isSolid(state, nx, ny) ? itemAt(state, nx, ny) : undefined,
+    ),
+  ].find((item) => item && FOOD_HEAL_AMOUNTS[item.type] !== undefined);
+}
+
 // a flee carrying stolen food ends by eating it (see the flee stop
 // condition in updateEnemy below) — heals the same amount the item would
 // have healed the player (FOOD_HEAL_AMOUNTS), same floating-text color as
@@ -75,6 +92,20 @@ function resolveEat(state: GameState, enemy: Enemy): void {
   enemy.carrying = null;
 }
 
+// takes the next step of enemy.path; a blocked step drops the path
+function stepAlongPath(enemy: Enemy, walkable: Walkable): void {
+  const next = enemy.path.shift();
+  if (!next) return;
+  if (walkable(next.x, next.y))
+    startStep(
+      enemy,
+      next.x,
+      next.y,
+      dirBetween(enemy.tileX, enemy.tileY, next.x, next.y),
+    );
+  else enemy.path = [];
+}
+
 function attemptEnemyAttack(
   state: GameState,
   hud: HudRefs,
@@ -82,13 +113,10 @@ function attemptEnemyAttack(
   now: number,
 ): void {
   const def = ENEMY_DEFS[enemy.type];
-  const cooldownTicks = enemy.stationary
-    ? DUMMY_ATK_COOLDOWN_TICKS
-    : def.atkCooldownTicks;
   // gated against state.tick, not `now` — see PLAYER_ATK_COOLDOWN_TICKS's
   // comment in constants.ts
   if (state.tick < enemy.nextAttackAt) return;
-  enemy.nextAttackAt = state.tick + cooldownTicks;
+  enemy.nextAttackAt = state.tick + def.atkCooldownTicks;
   enemy.flashUntil = now + HIT_FLASH_MS;
   damagePlayer(state, hud, def.atkDamage, now, enemy);
 }
@@ -111,39 +139,18 @@ export function updateEnemy(
   // frame hitch lets more than one tick drain at once — gating on `moving`
   // here would silently waste every tick after the first in that drain.
 
-  // the training dummy never wanders/chases/flees — it just stands there
-  // and retaliates if the player is standing next to it. Checked before
-  // anything else, so a dummy built from a foraging type (see
-  // makeDummyEnemy in entities.ts) never reaches the forage/flee logic below.
-  if (enemy.stationary) {
-    const { player } = state;
-    if (
-      player.hp > 0 &&
-      isAdjacent(enemy.tileX, enemy.tileY, player.tileX, player.tileY)
-    ) {
-      enemy.dir = dirBetween(
-        enemy.tileX,
-        enemy.tileY,
-        player.tileX,
-        player.tileY,
-      );
-      attemptEnemyAttack(state, hud, enemy, now);
-    }
-    return;
-  }
-
   const def = ENEMY_DEFS[enemy.type];
 
-  // forage: standing on a loose food item (and not already carrying one)
+  // forage: having food in reach (and not already carrying any)
   // picks it up and starts a flee immediately — regardless of whether the
   // player is currently sighted, since a successful thief bolts on
   // principle, not just when chased. Checked every tick, before sighting,
   // so this can't be preempted by the sighted/aggro block below.
   if (!enemy.carrying && def.foodSenseRadius > 0) {
-    const here = itemAt(state, enemy.tileX, enemy.tileY);
-    if (here && FOOD_HEAL_AMOUNTS[here.type] !== undefined) {
-      state.items.delete(enemy.tileX + ',' + enemy.tileY);
-      enemy.carrying = here.type;
+    const food = foodInReach(state, enemy);
+    if (food) {
+      takeItem(state, food.x, food.y);
+      enemy.carrying = food.type;
       enemy.state = 'flee';
       enemy.path = [];
       enemy.nextRepathAt = 0;
@@ -221,17 +228,7 @@ export function updateEnemy(
       );
       enemy.nextRepathAt = now + ENEMY_REPATH_MS;
     }
-    if (enemy.path.length) {
-      const next = enemy.path.shift()!;
-      if (walkable(next.x, next.y))
-        startStep(
-          enemy,
-          next.x,
-          next.y,
-          dirBetween(enemy.tileX, enemy.tileY, next.x, next.y),
-        );
-      else enemy.path = [];
-    }
+    stepAlongPath(enemy, walkable);
     return;
   }
 
@@ -250,17 +247,7 @@ export function updateEnemy(
       enemy.path = findPath(enemy.tileX, enemy.tileY, destX, destY, walkable);
       enemy.nextRepathAt = now + ENEMY_REPATH_MS;
     }
-    if (enemy.path.length) {
-      const next = enemy.path.shift()!;
-      if (walkable(next.x, next.y))
-        startStep(
-          enemy,
-          next.x,
-          next.y,
-          dirBetween(enemy.tileX, enemy.tileY, next.x, next.y),
-        );
-      else enemy.path = [];
-    }
+    stepAlongPath(enemy, walkable);
     return;
   }
 
@@ -281,39 +268,27 @@ export function updateEnemy(
             def.foodSenseRadius,
           )
         : null;
-    let tx: number, ty: number;
-    if (food) {
-      tx = food.x;
-      ty = food.y;
-    } else {
+    if (food)
+      enemy.path = isSolid(state, food.x, food.y)
+        ? bfsToAdjacent(enemy.tileX, enemy.tileY, food.x, food.y, walkable)
+        : findPath(enemy.tileX, enemy.tileY, food.x, food.y, walkable);
+    // no food sensed, or no way to reach it
+    if (enemy.path.length === 0) {
       const anchor = enemy.home ?? { x: enemy.tileX, y: enemy.tileY };
-      tx =
+      const tx =
         anchor.x +
         Math.floor(Math.random() * (def.wanderRadius * 2 + 1)) -
         def.wanderRadius;
-      ty =
+      const ty =
         anchor.y +
         Math.floor(Math.random() * (def.wanderRadius * 2 + 1)) -
         def.wanderRadius;
-    }
-    if (walkable(tx, ty)) {
-      const p = findPath(enemy.tileX, enemy.tileY, tx, ty, walkable);
-      if (p.length) enemy.path = p;
+      enemy.path = findPath(enemy.tileX, enemy.tileY, tx, ty, walkable);
     }
     enemy.nextWanderAt =
       now +
       def.wanderMinMs +
       Math.random() * (def.wanderMaxMs - def.wanderMinMs);
   }
-  if (enemy.path.length) {
-    const next = enemy.path.shift()!;
-    if (walkable(next.x, next.y))
-      startStep(
-        enemy,
-        next.x,
-        next.y,
-        dirBetween(enemy.tileX, enemy.tileY, next.x, next.y),
-      );
-    else enemy.path = [];
-  }
+  stepAlongPath(enemy, walkable);
 }

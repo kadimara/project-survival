@@ -635,16 +635,6 @@ export const GUARDIAN_INHABIT_CHANCE = 0.35; // fraction of eligible clusters th
 export const GUARDIAN_TILES_PER_GUARDIAN = 20; // cluster size per additional guardian, beyond the first
 export const GUARDIAN_MAX_PER_CLUSTER = 3;
 
-// ---- training dummy: fixed, immortal, immovable enemy near spawn (see
-// makeDummyEnemy in entities/entities.ts). Retaliates like a normal enemy
-// but on a much slower cooldown, and never wanders/chases.
-export const DUMMY_SPAWN_DX = 0;
-export const DUMMY_SPAWN_DY = 2; // within buildStones' spawn-safety bubble, so always open ground
-// in ticks (12 ticks == 3000ms at the current TICK_MS) — see
-// PLAYER_ATK_COOLDOWN_TICKS's comment on why this is gated against
-// state.tick rather than wall-clock time
-export const DUMMY_ATK_COOLDOWN_TICKS = 12;
-
 // ---- ranged weapon projectiles (see systems/combat.ts's fireProjectile/
 // updateProjectiles): a shot's hit/damage is decided at fire time, but
 // applied `travelTicks` later, based on distance. OSRS-style constant —

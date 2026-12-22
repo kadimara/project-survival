@@ -16,61 +16,17 @@ export function isAdjacent(
   return Math.abs(ax - bx) + Math.abs(ay - by) === 1;
 }
 
-export function findPath(
-  startX: number,
-  startY: number,
-  goalX: number,
-  goalY: number,
-  walkable: Walkable,
-): Point[] {
-  if (!walkable(goalX, goalY)) return [];
-  if (startX === goalX && startY === goalY) return [];
-  const key = (x: number, y: number) => x + ',' + y;
-  const visited = new Set<string>([key(startX, startY)]);
-  const cameFrom = new Map<string, Point>();
-  const queue: Point[] = [{ x: startX, y: startY }];
-  let head = 0;
-  const dirs = [
-    [0, -1],
-    [0, 1],
-    [-1, 0],
-    [1, 0],
-  ];
-  while (head < queue.length) {
-    const cur = queue[head++];
-    if (cur.x === goalX && cur.y === goalY) break;
-    for (const [dx, dy] of dirs) {
-      const nx = cur.x + dx,
-        ny = cur.y + dy,
-        k = key(nx, ny);
-      if (visited.has(k) || !walkable(nx, ny)) continue;
-      visited.add(k);
-      cameFrom.set(k, cur);
-      queue.push({ x: nx, y: ny });
-    }
-  }
-  if (!visited.has(key(goalX, goalY))) return [];
-  const path: Point[] = [];
-  let cur: Point | undefined = { x: goalX, y: goalY };
-  while (!(cur.x === startX && cur.y === startY)) {
-    path.push(cur);
-    cur = cameFrom.get(key(cur.x, cur.y));
-    if (!cur) return [];
-  }
-  path.reverse();
-  return path;
-}
+// shortcut: gives up after this many tiles, so an unreachable goal doesn't
+// scan the whole map — covers every target visible at the farthest zoom;
+// raise it if maze-like detours start failing
+export const MAX_BFS_TILES = 10_000;
 
-// BFS to the nearest tile adjacent to (goalX,goalY) — used for obstacles,
-// which you can never stand on top of.
-export function bfsToAdjacent(
+function bfs(
   startX: number,
   startY: number,
-  goalX: number,
-  goalY: number,
+  isGoal: (x: number, y: number) => boolean,
   walkable: Walkable,
 ): Point[] {
-  const isGoal = (x: number, y: number) => isAdjacent(x, y, goalX, goalY);
   if (isGoal(startX, startY)) return [];
   const key = (x: number, y: number) => x + ',' + y;
   const visited = new Set<string>([key(startX, startY)]);
@@ -84,7 +40,7 @@ export function bfsToAdjacent(
     [1, 0],
   ];
   let goalNode: Point | null = null;
-  while (head < queue.length && !goalNode) {
+  while (head < queue.length && !goalNode && visited.size < MAX_BFS_TILES) {
     const cur = queue[head++];
     for (const [dx, dy] of dirs) {
       const nx = cur.x + dx,
@@ -110,6 +66,34 @@ export function bfsToAdjacent(
   }
   path.reverse();
   return path;
+}
+
+export function findPath(
+  startX: number,
+  startY: number,
+  goalX: number,
+  goalY: number,
+  walkable: Walkable,
+): Point[] {
+  if (!walkable(goalX, goalY)) return [];
+  return bfs(startX, startY, (x, y) => x === goalX && y === goalY, walkable);
+}
+
+// BFS to the nearest tile adjacent to (goalX,goalY) — used for obstacles,
+// which you can never stand on top of.
+export function bfsToAdjacent(
+  startX: number,
+  startY: number,
+  goalX: number,
+  goalY: number,
+  walkable: Walkable,
+): Point[] {
+  return bfs(
+    startX,
+    startY,
+    (x, y) => isAdjacent(x, y, goalX, goalY),
+    walkable,
+  );
 }
 
 // true when (bx,by) is within `range` tiles of (ax,ay) — Euclidean

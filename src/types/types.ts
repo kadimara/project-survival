@@ -45,8 +45,7 @@ export type ItemType =
   | 'fishingRod';
 export type CarryType = ObstacleType | ItemType | FloorType;
 
-// 'jerboa' is a small skittish desert rodent (and the training dummy's base
-// shape) that roams the whole map searching for loose food items, steals one
+// 'jerboa' is a small skittish desert rodent that roams the whole map searching for loose food items, steals one
 // when it finds it, and flees rather than ever fighting back (see
 // systems/ai.ts's updateEnemy); 'boulderGuardian' lives in and defends a
 // specific boulder-cluster structure (see planGuardianClusters in
@@ -140,7 +139,6 @@ export interface Player extends Actor {
   // same-tick left-then-right use doesn't clobber itself.
   pendingUseLeft: boolean;
   pendingUseRight: boolean;
-  attacked: boolean;
   attackTarget: Enemy | Tree | Cactus | null;
   // which hand initiated the current attackTarget — read by
   // attemptPlayerAttack (systems/player-actions.ts) to pick that hand's
@@ -200,10 +198,6 @@ export interface Enemy extends Actor {
   nextAttackAt: number;
   aggroUntil: number;
   flashUntil: number;
-  // true for the fixed training dummy near spawn: never wanders/chases and
-  // ignores hp loss (see systems/ai.ts's updateEnemy and entities.ts's
-  // makeDummyEnemy)
-  stationary: boolean;
 }
 
 // a choppable tree — see OBSTACLE_DEFS.tree in constants.ts for the

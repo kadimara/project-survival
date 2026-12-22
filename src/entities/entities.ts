@@ -73,24 +73,6 @@ export function makeEnemy(
     nextAttackAt: 0,
     aggroUntil: 0,
     flashUntil: 0,
-    stationary: false,
-  };
-}
-
-// the fixed training dummy near spawn: infinite hp so it never dies, and
-// `stationary` tells systems/ai.ts's updateEnemy to skip wander/chase/flee
-// entirely — it only retaliates (on a slow cooldown) when the player stands
-// next to it. Built from 'boulderGuardian' rather than 'jerboa': stationary
-// short-circuits before wander/chase/flee either way, but attemptEnemyAttack
-// still reads its damage from ENEMY_DEFS[type] fresh each retaliation, and a
-// jerboa's atkDamage is deliberately 0 (it never fights) — boulderGuardian
-// is the type that actually hits back, so the dummy borrows its stats.
-export function makeDummyEnemy(x: number, y: number): Enemy {
-  return {
-    ...makeEnemy('boulderGuardian', x, y),
-    hp: Infinity,
-    maxHp: Infinity,
-    stationary: true,
   };
 }
 
@@ -100,8 +82,6 @@ export function makeDummyEnemy(x: number, y: number): Enemy {
 // doesn't have to re-run a second full-map flood fill.
 export function spawnEnemies(state: GameState, structures: Cell[][]): void {
   state.enemies.length = 0;
-  // the training dummy is disabled for now — makeDummyEnemy is left intact
-  // above so it's a one-line re-add, not a re-implementation
   for (let i = 0; i < JERBOA_COUNT; i++) {
     let spot: Point | null = null;
     for (let tries = 0; tries < 30; tries++) {

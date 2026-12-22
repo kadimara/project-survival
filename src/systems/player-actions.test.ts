@@ -15,6 +15,7 @@ import {
   attemptPlayerAttack,
   doPickup,
   doPlace,
+  stepAlongPath,
   tryPlaceAt,
   tryPlayerStep,
   trySelectPickup,
@@ -211,22 +212,70 @@ describe('tryPlayerStep', () => {
   });
 });
 
+describe('stepAlongPath', () => {
+  it('waits out the move cooldown, steps, and drops a blocked path', () => {
+    const state = createTestGameState();
+    const hud = createTestHudRefs();
+    const { player } = state;
+    const x = player.tileX,
+      y = player.tileY;
+    player.path = [
+      { x: x + 1, y },
+      { x: x + 2, y },
+    ];
+    player.nextMoveAt = 1;
+
+    stepAlongPath(state, hud, () => true);
+    expect([player.tileX, player.path.length]).toEqual([x, 2]);
+
+    state.tick = 1;
+    stepAlongPath(state, hud, () => true);
+    expect([player.tileX, player.path.length]).toEqual([x + 1, 1]);
+
+    state.tick = 2;
+    stepAlongPath(state, hud, () => false);
+    expect([player.tileX, player.path.length]).toEqual([x + 1, 0]);
+  });
+});
+
+describe('clicking an adjacent tile mid-walk', () => {
+  it.each(['pickup', 'place'] as const)('%s ends the old walk', (type) => {
+    const state = createTestGameState();
+    const { player } = state;
+    const x = player.tileX + 1,
+      y = player.tileY;
+    player.path = [{ x, y }];
+    player.heldLeft = type === 'place' ? 'ore' : null;
+
+    (type === 'pickup' ? trySelectPickup : tryPlaceAt)(
+      state,
+      x,
+      y,
+      () => true,
+      'left',
+    );
+
+    expect(player.pendingAction?.type).toBe(type);
+    expect(player.path).toEqual([]);
+  });
+});
+
 describe('trySelectPickup', () => {
   it('clears an in-progress attackTarget when queueing a walk to a distant item', () => {
     const state = createTestGameState();
     const enemy = createTestEnemy(10, 10);
     state.player.attackTarget = enemy;
-    state.obstacles.set('20,20', 'wood');
+    state.obstacles.set('140,140', 'wood');
     const walkableFn = (x: number, y: number) => walkable(state, x, y);
 
-    trySelectPickup(state, 20, 20, walkableFn, 'left');
+    trySelectPickup(state, 140, 140, walkableFn, 'left');
 
     expect(state.player.attackTarget).toBeNull();
     expect(state.player.attackHand).toBeNull();
     expect(state.player.pendingAction).toEqual({
       type: 'pickup',
-      x: 20,
-      y: 20,
+      x: 140,
+      y: 140,
       hand: 'left',
     });
   });
@@ -262,13 +311,13 @@ describe('tryPlaceAt', () => {
     state.player.heldLeft = 'ore';
     const walkableFn = (x: number, y: number) => walkable(state, x, y);
 
-    tryPlaceAt(state, 20, 20, walkableFn, 'left');
+    tryPlaceAt(state, 140, 140, walkableFn, 'left');
 
     expect(state.player.attackTarget).toBeNull();
     expect(state.player.pendingAction).toEqual({
       type: 'place',
-      x: 20,
-      y: 20,
+      x: 140,
+      y: 140,
       hand: 'left',
     });
   });
