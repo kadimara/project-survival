@@ -1,7 +1,13 @@
 // Orchestrator: builds the game state and DOM refs, wires every DOM event
 // listener, and drives the tick/render loop. Behavior itself lives in the
 // other modules — this file only connects them.
-import type { DisplaySettings, GameRefs, GameState, Hand } from './types/types';
+import type {
+  DisplaySettings,
+  GameRefs,
+  GameState,
+  Hand,
+  Point,
+} from './types/types';
 import {
   DEFAULT_ZOOM_INDEX,
   MAP_H,
@@ -254,11 +260,14 @@ export function initColonyGame(): void {
   });
 
   // ---- hover + click on the main canvas ----
+  // where the mouse or finger is on screen; frame() turns it into the hovered
+  // tile, which also changes when the view moves under a still mouse
+  let pointer: Point | null = null;
   canvas.addEventListener('mousemove', (e) => {
-    state.hoveredTile = screenToTile(state, e.clientX, e.clientY);
+    pointer = { x: e.clientX, y: e.clientY };
   });
   canvas.addEventListener('mouseleave', () => {
-    state.hoveredTile = null;
+    pointer = null;
   });
 
   canvas.addEventListener('click', (e) => {
@@ -305,7 +314,7 @@ export function initColonyGame(): void {
       touchStartY = touch.clientY;
       touchMoved = false;
       longPressFired = false;
-      state.hoveredTile = screenToTile(state, touchStartX, touchStartY);
+      pointer = { x: touchStartX, y: touchStartY };
 
       clearLongPressTimer();
       longPressTimer = setTimeout(() => {
@@ -341,12 +350,12 @@ export function initColonyGame(): void {
       const { x, y } = screenToTile(state, touchStartX, touchStartY);
       handleClick(state, x, y, 'left', false, walkableFn);
     }
-    state.hoveredTile = null;
+    pointer = null;
   });
 
   canvas.addEventListener('touchcancel', () => {
     clearLongPressTimer();
-    state.hoveredTile = null;
+    pointer = null;
   });
 
   // ---- world map ----
@@ -530,6 +539,7 @@ export function initColonyGame(): void {
     for (const enemy of state.enemies)
       if (enemy.moving) updateActorAnimation(enemy, now);
 
+    state.hoveredTile = pointer && screenToTile(state, pointer.x, pointer.y);
     render(state, now);
     if (state.mapOpen) renderWorldMap(state);
     requestAnimationFrame(frame);
