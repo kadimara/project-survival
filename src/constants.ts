@@ -54,14 +54,15 @@ export const RESOURCE_PLACEMENT_SALT = 0x9e3779b9;
 // different color, placed at a fixed distance from spawn in a random
 // (seed-derived) direction — purely cosmetic, see OASIS in worldgen.ts and
 // paintOasis in state/state.ts ----
-export const OASIS_DISTANCE_TILES = 20;
+// close enough that its near shore usually shows on screen from the start
+export const OASIS_DISTANCE_TILES = 11;
 export const OASIS_RADIUS = 4; // ~49-tile circular patch
 export const OASIS_PLACEMENT_SALT = 0x1b873593; // distinct from RESOURCE_PLACEMENT_SALT
 
 // ---- oasis vegetation: a fixed-distance ring band around the oasis's own
 // (wobbly) cell set, same "fixed distance, not noise-driven" philosophy as
 // the oasis itself — see buildVegetationRing in worldgen.ts. Bushes
-// ('berryBush' obstacles, wild and inert until moved onto soil — see
+// ('berryBush' obstacles, one ripe berry each, then inert until moved onto soil — see
 // buildWorldLayers in state/state.ts) hug the water closely and densely;
 // trees ('wood' obstacles, reusing the existing ObstacleType rather than
 // adding a new one) sit further out and sparser. First-pass balance numbers,
@@ -89,6 +90,17 @@ export const TREE_SPAWN_CHANCE = 0.05;
 export const REED_RING_MIN = 0;
 export const REED_RING_MAX = 0;
 export const REED_SPAWN_CHANCE = 0.35;
+
+// ---- starter supplies: obstacles waiting next to the spawn point, as offsets
+// from it. Enough for a campfire (wood on stone) and then a furnace (burn the
+// second wood to coal, coal on the second stone). Kept inside buildStones'
+// spawn-safety carve. ----
+export const STARTER_SUPPLIES: [number, number, 'wood' | 'stone'][] = [
+  [-2, -1, 'wood'],
+  [-2, 1, 'wood'],
+  [2, -1, 'stone'],
+  [2, 1, 'stone'],
+];
 
 // ---- cactus fruit: unlike the oasis-ring bushes/trees above, cacti scatter
 // across the *whole* desert (see buildCactusScatter in worldgen.ts) — food
@@ -160,7 +172,7 @@ export const OBSTACLE_DEFS: Record<
   // scrub/bush vegetation scattered in a ring around the oasis (see
   // buildVegetationRing in worldgen.ts) — solid so it reads as a real
   // obstacle to walk around, pickable like every other obstacle. Wild, it
-  // stands on no floor at all and just sits there inert; picked up and
+  // starts with one ripe berry and grows no more; picked up and
   // placed onto 'soil' (made via the dirt + poop recipe, see combine.ts)
   // it grows a berry item over time (see updateBerryBushes in
   // systems/farming.ts) — moved back off soil, it goes idle again.
@@ -470,7 +482,7 @@ export const WAKE_FADE_MS = 700;
 
 // hp spent per tile the player steps onto, however the step was triggered
 // (keyboard, click-to-move, or auto-pathing toward an attack target)
-export const PLAYER_MOVE_HP_COST = 1;
+export const PLAYER_MOVE_HP_COST = 0.5;
 // hp spent per landed player attack (unarmed or with a weapon), same
 // exertion-cost mechanic as PLAYER_MOVE_HP_COST
 export const PLAYER_ATK_HP_COST = 1;

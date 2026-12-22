@@ -1,7 +1,6 @@
 // Save/load: snapshots the player-driven parts of GameState to localStorage
 // so closing and reopening the tab picks up where it left off. `state.map`
-// isn't persisted — it's cheap to rebuild (buildMap is a pure function of
-// MAP_W/MAP_H) — but `state.obstacles` is saved in full rather than
+// is all sand except for the oasis, so only its water tiles are saved — but `state.obstacles` is saved in full rather than
 // replayed from the seed, since it already reflects everything the player
 // has dug up or placed since world-gen ran. It's stored as a dense
 // one-byte-per-cell grid rather than a sparse [key, type][] list: a solid
@@ -36,12 +35,14 @@ import type {
   Tree,
 } from '../types/types';
 import { MAP_H, MAP_W, PLAYER_MAX_HP, TICK_MS, TILE } from '../constants';
-import { buildMap, mulberry32 } from '../worldgen/worldgen';
+import { buildMap, mulberry32, OASIS } from '../worldgen/worldgen';
 import { buildGroundAtlas, buildWorldMapAtlas } from '../render/ground-atlas';
 import { makeEnemy } from '../entities/entities';
 import { makeBerryBushAt, makeCactusAt, makeTreeAt, paintOasis } from './state';
 
 export const SAVE_KEY = 'project-survival-save-v1';
+// where the oasis was in saves from before the water itself was saved
+const OLD_OASIS_DISTANCE = 20;
 const DISPLAY_KEY = 'project-survival-display';
 
 export function loadDisplay(): DisplaySettings {
@@ -306,6 +307,8 @@ interface SaveData {
   // performance.now() epoch
   tick: number;
   tilesGrid: string;
+  // x, y of every water tile; absent on older saves (see OLD_OASIS_DISTANCE)
+  water?: number[];
   // absent on saves from before the floor layer existed — decodeFloorGrid
   // treats that as an empty floor map
   floorGrid?: string;
@@ -324,6 +327,9 @@ export function saveGame(state: GameState): void {
     seed: state.seed,
     tick: state.tick,
     tilesGrid: encodeObstacleGrid(state.obstacles),
+    water: state.map.flatMap((row, y) =>
+      row.flatMap((tile, x) => (tile === OASIS ? [x, y] : [])),
+    ),
     floorGrid: encodeFloorGrid(state.floor),
     groundItems: encodeItems(state.items),
     smelters: Array.from(state.smelters.entries()),
@@ -377,7 +383,11 @@ export function loadGame(refs: GameRefs): GameState | null {
 
 function decodeSave(refs: GameRefs, data: SaveData): GameState {
   const map = buildMap(MAP_W, MAP_H);
-  paintOasis(map, data.seed);
+  const { water } = data;
+  if (water)
+    for (let i = 0; i < water.length; i += 2)
+      map[water[i + 1]][water[i]] = OASIS;
+  else paintOasis(map, data.seed, OLD_OASIS_DISTANCE);
   const { obstacles, furnaces, campfires, trees, cacti, berryBushes } =
     decodeObstacleGrid(data.tilesGrid, data.tick ?? 0);
   const floor = decodeFloorGrid(data.floorGrid);

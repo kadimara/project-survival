@@ -48,6 +48,7 @@ import {
   RESOURCE_PLACEMENT_SALT,
   SPAWN_X,
   SPAWN_Y,
+  STARTER_SUPPLIES,
   TICK_MS,
   TILE,
   TREE_MAX_HP,
@@ -429,10 +430,13 @@ export function placeItemNear(
 // paints the one oasis patch into `map`'s background layer and returns the
 // cells it touched — callers that also build state.obstacles
 // (buildWorldLayers below) use the returned set to keep stone from
-// generating underneath it; loadGame (persistence.ts) only needs the paint
-// side effect, since the saved obstacles already reflect a world that had
-// the oasis carved out at generation time
-export function paintOasis(map: number[][], seed: number): Set<string> {
+// generating underneath it; loadGame (persistence.ts) only uses this for
+// saves from before the water itself was saved
+export function paintOasis(
+  map: number[][],
+  seed: number,
+  distance = OASIS_DISTANCE_TILES,
+): Set<string> {
   const rng = mulberry32(seed ^ OASIS_PLACEMENT_SALT);
   const oasis = buildOasisPatch(
     rng,
@@ -440,7 +444,7 @@ export function paintOasis(map: number[][], seed: number): Set<string> {
     MAP_H,
     SPAWN_X,
     SPAWN_Y,
-    OASIS_DISTANCE_TILES,
+    distance,
     OASIS_RADIUS,
   );
   for (const key of oasis) {
@@ -477,7 +481,8 @@ export function paintOasis(map: number[][], seed: number): Set<string> {
 // of `stones` the same way the oasis itself is, so vegetation never tries to
 // grow out of a boulder. A tree's trunk cell gets a 'dirt' floor tile
 // underneath it (the floor layer, see FloorType in types.ts); a wild bush
-// gets no floor at all, so it just sits there inert until moved onto soil
+// gets no floor at all, so after the one ripe berry it starts with it sits
+// there inert until moved onto soil
 // (see updateBerryBushes in systems/farming.ts) — soil never enters the
 // world at world-gen time, only via the dirt + poop combine recipe (see
 // RECIPES in systems/combine.ts). Picking up the obstacle only touches
@@ -502,6 +507,14 @@ function buildWorldLayers(
   const obstacles = new Map<string, ObstacleType>();
   for (const key of stones) obstacles.set(key, 'stone');
 
+  // nothing may grow on the spawn point or the supplies next to it
+  const start = new Set([SPAWN_X + ',' + SPAWN_Y]);
+  for (const [dx, dy, type] of STARTER_SUPPLIES) {
+    const key = SPAWN_X + dx + ',' + (SPAWN_Y + dy);
+    start.add(key);
+    obstacles.set(key, type);
+  }
+
   const vegRng = mulberry32(seed ^ VEGETATION_PLACEMENT_SALT);
   const {
     bushes,
@@ -519,14 +532,16 @@ function buildWorldLayers(
   const floor = new Map<string, FloorType>();
   const trees = new Map<string, Tree>();
   const berryBushes = new Map<string, BerryBush>();
+  const resourceItems: Item[] = [];
   for (const key of bushes) {
-    if (stones.has(key)) continue;
+    if (stones.has(key) || start.has(key)) continue;
     obstacles.set(key, 'berryBush');
     const [x, y] = key.split(',').map(Number);
     berryBushes.set(key, makeBerryBushAt(x, y, tick));
+    resourceItems.push({ x, y, type: 'berry' });
   }
   for (const key of treeCells) {
-    if (stones.has(key) || bushes.has(key)) continue;
+    if (stones.has(key) || bushes.has(key) || start.has(key)) continue;
     obstacles.set(key, 'tree');
     floor.set(key, 'dirt');
     const [x, y] = key.split(',').map(Number);
@@ -572,7 +587,6 @@ function buildWorldLayers(
 
   const structures = findRegions(stones, MAP_W, MAP_H);
   const rng = mulberry32(seed ^ RESOURCE_PLACEMENT_SALT);
-  const resourceItems: Item[] = [];
 
   for (const structure of structures) {
     if (structure.length < MIN_STRUCTURE_SIZE) continue;

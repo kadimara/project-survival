@@ -185,7 +185,14 @@ export function initColonyGame(): void {
   worldCanvas.style.height = worldCanvas.height * 2 + 'px';
 
   applyZoom(state, loaded ? state.zoomIndex : DEFAULT_ZOOM_INDEX);
+  const showStartHint = () =>
+    showToast(
+      hud,
+      'Bushes by the water have berries. Put wood on a stone to make a campfire.',
+      10000,
+    );
   if (loaded) showToast(hud, 'Loaded saved game');
+  else showStartHint();
 
   // ---- autosave: periodic snapshot plus a last-chance save whenever the
   // tab is about to lose focus/close, since beforeunload alone is
@@ -359,6 +366,7 @@ export function initColonyGame(): void {
     const v = parseInt(hud.seedInput.value, 10);
     if (Number.isFinite(v) && confirmNewWorld()) {
       regenerateWorld(state, v, spawnEnemies);
+      showStartHint();
       hud.seedInput.value = String(state.seed);
       updateHud(state, hud);
       save();
@@ -367,6 +375,7 @@ export function initColonyGame(): void {
   hud.seedRandomBtn.addEventListener('click', () => {
     if (!confirmNewWorld()) return;
     regenerateWorld(state, Math.floor(Math.random() * 1e9), spawnEnemies);
+    showStartHint();
     hud.seedInput.value = String(state.seed);
     updateHud(state, hud);
     save();

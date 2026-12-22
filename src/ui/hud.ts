@@ -55,7 +55,8 @@ function updateUseButton(btn: HTMLElement, held: CarryType | null): void {
 
 export function updateHud(state: GameState, hud: HudRefs): void {
   const { player } = state;
-  hud.statHp.textContent = player.hp + '/' + player.maxHp;
+  // a step costs half a point, so round up: 0 only shows when it's over
+  hud.statHp.textContent = Math.ceil(player.hp) + '/' + player.maxHp;
   hud.statCarryLeft.textContent = player.heldLeft ?? 'nothing';
   hud.statCarryRight.textContent = player.heldRight ?? 'nothing';
   updateUseButton(hud.useItemLeftBtn, player.heldLeft);
@@ -72,11 +73,11 @@ export function updateDisplayButtons(
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
-export function showToast(hud: HudRefs, msg: string): void {
+export function showToast(hud: HudRefs, msg: string, ms = 1800): void {
   hud.toastEl.textContent = msg;
   hud.toastEl.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => hud.toastEl.classList.remove('show'), 1800);
+  toastTimer = setTimeout(() => hud.toastEl.classList.remove('show'), ms);
 }
 
 export function setMapOpen(

@@ -13,6 +13,8 @@ import {
 } from '../test/fixtures';
 import { FLOOR_DEFS, ITEM_DEFS, OBSTACLE_DEFS, TILE } from '../constants';
 import type { FloorType, ItemType, ObstacleType } from '../types/types';
+import { OASIS } from '../worldgen/worldgen';
+import { paintOasis } from './state';
 
 vi.mock('../render/ground-atlas', () => ({
   buildGroundAtlas: vi.fn(),
@@ -78,6 +80,19 @@ describe('loadGame', () => {
       { type: 'jerboa', tileX: 8, hp: 2, carrying: 'berry' },
       { type: 'boulderGuardian', tileX: 9, home: { x: 9, y: 8 } },
     ]);
+  });
+
+  it('keeps the water where it was, also for saves from before it was saved', () => {
+    const state = createTestGameState({ seed: 7 });
+    paintOasis(state.map, 7, 20);
+    saveGame(state);
+    expect(loadGame(createTestRefs())!.map).toEqual(state.map);
+    expect(state.map.flat()).toContain(OASIS);
+
+    const old = JSON.parse(store.get(SAVE_KEY)!);
+    delete old.water;
+    store.set(SAVE_KEY, JSON.stringify(old));
+    expect(loadGame(createTestRefs())!.map).toEqual(state.map);
   });
 
   it('puts a player saved mid-step squarely on their tile', () => {
