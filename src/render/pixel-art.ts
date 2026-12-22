@@ -16,8 +16,7 @@ import { HELD, SPRITES, type SpriteName } from './sprites';
 
 // 16 colors, one letter each: 0 outline, 5 cream, s/S sand, q/r/R rock,
 // w/W wood and earth, g/G leaves, b/B water, e/f/y red, orange and yellow.
-// Night has a bluish version of each. l and h are firelit sand, which reuses
-// two of the 16: yellow and cream by day, orange and yellow at night.
+// Night has a bluish version of each.
 const PALETTES: Record<'day' | 'night', Record<string, string>> = {
   day: {
     0: '#2a1f24',
@@ -36,8 +35,6 @@ const PALETTES: Record<'day' | 'night', Record<string, string>> = {
     e: '#c8402f',
     f: '#f0953a',
     y: '#ffd968',
-    l: '#ffd968',
-    h: '#f5ead0',
   },
   night: {
     0: '#0b0d1c',
@@ -56,8 +53,6 @@ const PALETTES: Record<'day' | 'night', Record<string, string>> = {
     e: '#b23a5e',
     f: '#d98468',
     y: '#f3dfa6',
-    l: '#d98468',
-    h: '#f3dfa6',
   },
 };
 
@@ -139,11 +134,29 @@ export interface Fire {
 const FIRE_REACH = 7; // tiles around a fire that its light touches
 const GLOW = (FIRE_REACH * 2 + 1) * TILE;
 const FIRE_RADIUS = { campfire: 4.6, furnace: 3.2 }; // in tiles, on the sand
-const LIT_REACH = 1.5; // things catch the light this much further out
 
 // how strongly a fire lights pixel (px,py) of the GLOW square around it: 0 to 1
 const fireLight = (radius: number, px: number, py: number) =>
   Math.max(0, 1 - Math.hypot(px - GLOW / 2, py - GLOW / 2) / TILE / radius);
+
+// where firelight shows day colors at night: on things it reaches further out
+// than on the sand and the shadows on it, which turn reddish first
+const LIT = {
+  things: (type: Fire['type'], px: number, py: number) =>
+    fireLight(FIRE_RADIUS[type] * 1.5, px, py) * 2 > bayer(px, py),
+  sand: (type: Fire['type'], px: number, py: number) =>
+    (fireLight(FIRE_RADIUS[type], px, py) - 0.3) * 3 > bayer(px, py),
+};
+
+// whether the middle of the tile at (x,y) lies on sand in its day color
+export const onLitSand = (fires: Fire[], x: number, y: number) =>
+  fires.some(({ type, x: fx, y: fy }) =>
+    LIT.sand(
+      type,
+      Math.round(x - fx) + GLOW / 2,
+      Math.round(y - fy) + GLOW / 2,
+    ),
+  );
 
 let litCanvas: HTMLCanvasElement | null = null;
 
@@ -157,6 +170,7 @@ function paint(
   y: number,
   fires: Fire[],
   flip = false,
+  surface: keyof typeof LIT = 'things',
 ): void {
   const img = picture(display);
   const { width, height } = img;
@@ -195,10 +209,8 @@ function paint(
   const lit = litCanvas.getContext('2d')!;
   for (const { type, left, top } of near)
     lit.drawImage(
-      bake(day, `${type} light`, GLOW, GLOW, (px, py) =>
-        fireLight(FIRE_RADIUS[type] * LIT_REACH, px, py) * 2 > bayer(px, py)
-          ? '0'
-          : '.',
+      bake(day, `${type} light on ${surface}`, GLOW, GLOW, (px, py) =>
+        LIT[surface](type, px, py) ? '0' : '.',
       ),
       left,
       top,
@@ -236,12 +248,21 @@ export function drawShadow(
   display: DisplaySettings,
   sx: number,
   sy: number,
+  fires: Fire[],
 ): void {
-  const x = Math.round(sx),
-    y = Math.round(sy);
-  ctx.fillStyle = palette(display).S;
-  ctx.fillRect(x + 3, y + 13, 12, 1);
-  ctx.fillRect(x + 2, y + 14, 15, 2);
+  paint(
+    ctx,
+    display,
+    (d) =>
+      bake(d, 'shadow', 15, 3, (px, py) =>
+        py > 0 || (px > 0 && px < 13) ? 'S' : '.',
+      ),
+    Math.round(sx) + 2,
+    Math.round(sy) + 13,
+    fires,
+    false,
+    'sand',
+  );
 }
 
 // an actor: shadow on the ground, sprite `lift` pixels above it, mirrored to
@@ -257,7 +278,7 @@ export function drawActor(
   flash: boolean,
   fires: Fire[],
 ): void {
-  drawShadow(ctx, display, sx, sy);
+  drawShadow(ctx, display, sx, sy, fires);
   drawSprite(ctx, display, name, sx, sy - lift, fires, {
     flip: dir === 'left',
     flash,
@@ -326,27 +347,22 @@ function shade(level: number, px: number, py: number): number {
 const turn = (cycles: number, at: number, size: number) =>
   (cycles * at * Math.PI * 2) / size;
 
-// the sand's brightness: wind ripples with bright crests and dark troughs.
+// the sand's brightness: wind ripples with dark troughs.
 // Whole numbers of waves per SAND pixels, so the texture tiles seamlessly.
 function sandLevel(px: number, py: number): number {
   const ripple = Math.sin(
     turn(17, py, SAND) + Math.sin(turn(2, px, SAND) + turn(1, py, SAND)) * 2.6,
   );
-  if (ripple > 0.965) return CREST;
   if (ripple < -0.975) return 2.27;
   if (ripple < -0.93) return 2.5; // the only dither: soft edges on the troughs
   return noise(px, py) > 0.987 ? 2.2 : 2.75;
 }
 
-const SAND_SLOTS = ['S', 'S', 'S', 's', 'l', 'h'];
 const sandSlot = (px: number, py: number) =>
-  SAND_SLOTS[shade(sandLevel(px, py), px, py)];
+  shade(sandLevel(px, py), px, py) > 2 ? 's' : 'S';
 
-const CREST = 2.89;
-
-// firelit sand around the fire at tile (x,y); transparent wherever the light
-// doesn't change the color
-function glowCanvas(
+// sand in its day color around the fire at tile (x,y), see LIT
+function litSand(
   display: DisplaySettings,
   type: Fire['type'],
   x: number,
@@ -355,16 +371,13 @@ function glowCanvas(
   const period = SAND / TILE;
   const left = ((x - FIRE_REACH + period) % period) * TILE,
     top = ((y - FIRE_REACH + period) % period) * TILE;
-  return bake(display, `${type} glow ${left},${top}`, GLOW, GLOW, (px, py) => {
-    const light = fireLight(FIRE_RADIUS[type], px, py);
-    const level = sandLevel(left + px, top + py);
-    if (level === CREST && light > 0.55) return 'h'; // crests catch the light
-    // at night the red thins out dot by dot into the blue sand
-    if (display.night) return light * 2 > bayer(px, py) ? 'l' : '.';
-    const lit = shade(level * (1 + light * 0.55), px, py);
-    if (lit === shade(level, px, py)) return '.';
-    return SAND_SLOTS[lit];
-  });
+  return bake(
+    { ...display, night: false },
+    `${type} sand ${left},${top}`,
+    GLOW,
+    GLOW,
+    (px, py) => (LIT.sand(type, px, py) ? sandSlot(left + px, top + py) : '.'),
+  );
 }
 
 // which of the four sides continue with the same material
@@ -531,17 +544,36 @@ function paintGround(
     const type = at(x, y);
     if (type !== 'campfire' && type !== 'furnace') return;
     fires.push({ type, x: x * TILE, y: y * TILE });
-    if (display.lighting)
-      ctx.drawImage(
-        glowCanvas(display, type, x, y),
-        (x - FIRE_REACH) * TILE,
-        (y - FIRE_REACH) * TILE,
-      );
   });
+  if (display.night && display.lighting) {
+    // all the reddish glow first, so it can't cover another fire's bright sand
+    for (const { type, x, y } of fires)
+      ctx.drawImage(
+        bake(display, `${type} glow`, GLOW, GLOW, (px, py) =>
+          fireLight(FIRE_RADIUS[type], px, py) * 2 > bayer(px, py) ? 'f' : '.',
+        ),
+        x - FIRE_REACH * TILE,
+        y - FIRE_REACH * TILE,
+      );
+    for (const { type, x, y } of fires)
+      ctx.drawImage(
+        litSand(display, type, x / TILE, y / TILE),
+        x - FIRE_REACH * TILE,
+        y - FIRE_REACH * TILE,
+      );
+  }
   eachTile(1, (x, y) => {
     if (at(x, y) !== 'stone') return;
-    ctx.fillStyle = palette(display).S;
-    ctx.fillRect(x * TILE + 3, y * TILE + 4, TILE, TILE - 1);
+    paint(
+      ctx,
+      display,
+      (d) => bake(d, 'stone shadow', TILE, TILE - 1, () => 'S'),
+      x * TILE + 3,
+      y * TILE + 4,
+      fires,
+      false,
+      'sand',
+    );
   });
 
   eachTile(0, (x, y) => {
@@ -565,7 +597,7 @@ function paintGround(
     if (!type) return;
     if (type === 'stone')
       return tile('stone', x, y, (nx, ny) => at(nx, ny) === 'stone');
-    if (type !== 'reed') drawShadow(ctx, display, x * TILE, y * TILE);
+    if (type !== 'reed') drawShadow(ctx, display, x * TILE, y * TILE, fires);
     if (type !== 'tree' && type !== 'campfire' && type !== 'furnace')
       drawSprite(ctx, display, type, x * TILE, y * TILE, fires);
   });

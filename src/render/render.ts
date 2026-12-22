@@ -43,6 +43,7 @@ import {
   drawHeld,
   drawSprite,
   itemMapSlot,
+  onLitSand,
   palette,
   type Fire,
 } from './pixel-art';
@@ -313,7 +314,11 @@ export function render(state: GameState, now: number): void {
     const alpha = 1 - age / fadeMs;
     if (pixelArt) {
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = slots[isWater ? '5' : 'S'];
+      const { night, lighting } = display;
+      const bright = night && lighting && onLitSand(lit, sx, sy);
+      ctx.fillStyle = (bright ? palette({ ...display, night: false }) : slots)[
+        isWater ? '5' : 'S'
+      ];
       if (isWater) ctx.fillRect(sx + 3, sy + 8, 10, 1);
       else {
         ctx.fillRect(sx + 4, sy + 5, 3, 2);
