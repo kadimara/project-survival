@@ -151,12 +151,18 @@ export function updateEnemy(
   }
 
   if (enemy.target && enemy.target.hp <= 0) enemy.target = null;
-  const sighted = findNearestTarget(
-    state,
-    enemy.tileX,
-    enemy.tileY,
-    def.aggroRadius,
-  );
+  // leash: a guardian tethered to a home tile gives up a chase once it's
+  // been pulled leashRadius away, even with the player still in sight, and
+  // then ignores the player until it's back within aggroRadius of home —
+  // otherwise it would re-sight and re-leash every tick, frozen in place.
+  // Never applies to a jerboa — home is always null.
+  const leashed =
+    enemy.home !== null &&
+    Math.hypot(enemy.tileX - enemy.home.x, enemy.tileY - enemy.home.y) >
+      (enemy.state === 'chase' ? def.leashRadius : def.aggroRadius);
+  const sighted = leashed
+    ? null
+    : findNearestTarget(state, enemy.tileX, enemy.tileY, def.aggroRadius);
   if (sighted) {
     enemy.target = sighted;
     enemy.state = def.fleesOnSight ? 'flee' : 'chase';
@@ -168,24 +174,13 @@ export function updateEnemy(
     enemy.nextWanderAt = now + 300;
   }
 
-  // leash: a guardian tethered to a home tile gives up a chase once it's
-  // been pulled far enough away to feel real (leashRadius, deliberately
-  // bigger than both wanderRadius and aggroRadius) — checked even while
-  // still sighted, so this can override the chase the same tick rather than
-  // waiting for aggro to time out. No dedicated "returning home" state: the
-  // very next wander cycle re-anchors to `home` (see below), which is what
-  // naturally walks it back. Never fires for a jerboa — home is always null.
-  if (enemy.home && enemy.state === 'chase') {
-    const distFromHome = Math.hypot(
-      enemy.tileX - enemy.home.x,
-      enemy.tileY - enemy.home.y,
-    );
-    if (distFromHome > def.leashRadius) {
-      enemy.state = 'wander';
-      enemy.target = null;
-      enemy.path = [];
-      enemy.nextWanderAt = now + 300;
-    }
+  // the very next wander cycle re-anchors to `home` (see below), which is
+  // what walks a leashed guardian back
+  if (leashed && enemy.state === 'chase') {
+    enemy.state = 'wander';
+    enemy.target = null;
+    enemy.path = [];
+    enemy.nextWanderAt = now + 300;
   }
 
   // flee stop condition: unlike the chase leash above, this is purely

@@ -24,7 +24,7 @@ import {
   setAttackTarget,
   walkable as stateWalkable,
 } from './state/state';
-import { loadGame, saveGame } from './state/persistence';
+import { loadGame, SAVE_KEY, saveGame } from './state/persistence';
 import {
   dirBetween,
   spawnEnemies,
@@ -182,11 +182,24 @@ export function initColonyGame(): void {
   // tab is about to lose focus/close, since beforeunload alone is
   // unreliable on mobile browsers ----
   const AUTOSAVE_MS = 5000;
-  setInterval(() => saveGame(state), AUTOSAVE_MS);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') saveGame(state);
+  // every tab shares one save: once another tab saves while this one is
+  // unfocused, this tab's world is stale — stop saving it, and pick up the
+  // newer save when the player comes back
+  let stale = false;
+  window.addEventListener('storage', (e) => {
+    if (e.key === SAVE_KEY && !document.hasFocus()) stale = true;
   });
-  window.addEventListener('beforeunload', () => saveGame(state));
+  window.addEventListener('focus', () => {
+    if (stale) location.reload();
+  });
+  const save = () => {
+    if (!stale) saveGame(state);
+  };
+  setInterval(save, AUTOSAVE_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') save();
+  });
+  window.addEventListener('beforeunload', save);
 
   // keep the canvas the largest square that fits on screen, no matter how
   // the window is resized or the surrounding HUD text reflows
@@ -325,21 +338,24 @@ export function initColonyGame(): void {
   );
 
   // ---- seed controls ----
+  const confirmNewWorld = () =>
+    confirm('Start a new world? Your current world will be lost.');
   hud.seedInput.value = String(state.seed);
   hud.seedLoadBtn.addEventListener('click', () => {
     const v = parseInt(hud.seedInput.value, 10);
-    if (Number.isFinite(v)) {
+    if (Number.isFinite(v) && confirmNewWorld()) {
       regenerateWorld(state, v, spawnEnemies);
       hud.seedInput.value = String(state.seed);
       updateHud(state, hud);
-      saveGame(state);
+      save();
     }
   });
   hud.seedRandomBtn.addEventListener('click', () => {
+    if (!confirmNewWorld()) return;
     regenerateWorld(state, Math.floor(Math.random() * 1e9), spawnEnemies);
     hud.seedInput.value = String(state.seed);
     updateHud(state, hud);
-    saveGame(state);
+    save();
   });
 
   // ---- keyboard shortcuts ----

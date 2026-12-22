@@ -177,6 +177,7 @@ describe('updateEnemy: leash', () => {
     const guardian = createTestEnemy(20, 0, {
       type: 'boulderGuardian',
       home: { x: 0, y: 0 }, // 20 tiles away — well past leashRadius (6)
+      state: 'chase',
     });
     state.player.tileX = 21;
     state.player.tileY = 0; // adjacent, well within aggroRadius (4) — still sighted
@@ -186,6 +187,32 @@ describe('updateEnemy: leash', () => {
     expect(guardian.state).toBe('wander');
     expect(guardian.target).toBeNull();
     expect(guardian.path).toEqual([]);
+  });
+
+  it('walks back home and then re-engages, instead of freezing at the leash', () => {
+    const state = createTestGameState();
+    const hud = createTestHudRefs();
+    const { aggroRadius, leashRadius } = ENEMY_DEFS.boulderGuardian;
+    const guardian = createTestEnemy(101 + leashRadius, 100, {
+      type: 'boulderGuardian',
+      home: { x: 100, y: 100 },
+      state: 'chase',
+    });
+    state.player.tileX = guardian.tileX + 1; // adjacent the whole time it's out
+    state.player.tileY = 100;
+    const distFromHome = () =>
+      Math.hypot(guardian.tileX - 100, guardian.tileY - 100);
+
+    let now = 1000;
+    const tick = () =>
+      updateEnemy(state, hud, guardian, (now += 250), alwaysWalkable);
+    for (let i = 0; i < 40 && distFromHome() > aggroRadius; i++) tick();
+    expect(distFromHome()).toBeLessThanOrEqual(aggroRadius);
+
+    state.player.tileX = guardian.tileX + 1;
+    state.player.tileY = guardian.tileY;
+    tick();
+    expect(guardian.state).toBe('chase');
   });
 
   it('keeps chasing while still within leashRadius of home', () => {

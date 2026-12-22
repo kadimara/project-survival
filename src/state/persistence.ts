@@ -40,7 +40,7 @@ import { buildGroundAtlas, buildWorldMapAtlas } from '../render/ground-atlas';
 import { makeEnemy } from '../entities/entities';
 import { makeBerryBushAt, makeCactusAt, makeTreeAt, paintOasis } from './state';
 
-const SAVE_KEY = 'project-survival-save-v1';
+export const SAVE_KEY = 'project-survival-save-v1';
 
 // grid-cell byte id, 0 = no obstacle (open ground). Room for 255 obstacle
 // types before this needs to grow past one byte per cell. ids 2 and 5 are
@@ -96,6 +96,8 @@ function decodeObstacleGrid(
   berryBushes: Map<string, BerryBush>;
 } {
   const bytes = base64ToBytes(b64);
+  if (bytes.length !== MAP_W * MAP_H)
+    throw new Error('save is from a different map size');
   const obstacles = new Map<string, ObstacleType>();
   const furnaces = new Map<string, { x: number; y: number }>();
   const campfires = new Map<string, { x: number; y: number }>();
@@ -351,18 +353,25 @@ export function clearSavedGame(): void {
 }
 
 // rebuilds a full GameState from a snapshot, or returns null if there's no
-// save or it doesn't parse — callers fall back to createGameState in that case
+// save or it can't be read — callers fall back to createGameState in that case
 export function loadGame(refs: GameRefs): GameState | null {
-  const raw = localStorage.getItem(SAVE_KEY);
-  if (!raw) return null;
-
-  let data: SaveData;
+  let raw: string | null = null;
   try {
-    data = JSON.parse(raw) as SaveData;
-  } catch {
+    raw = localStorage.getItem(SAVE_KEY);
+    return raw ? decodeSave(refs, JSON.parse(raw) as SaveData) : null;
+  } catch (err) {
+    console.error('Could not load the saved game', err);
+    // keep the unreadable save — the next autosave overwrites SAVE_KEY
+    try {
+      if (raw) localStorage.setItem(SAVE_KEY + '-unreadable', raw);
+    } catch {
+      // storage full/unavailable, same as saveGame
+    }
     return null;
   }
+}
 
+function decodeSave(refs: GameRefs, data: SaveData): GameState {
   const map = buildMap(MAP_W, MAP_H);
   paintOasis(map, data.seed);
   const { obstacles, furnaces, campfires, trees, cacti, berryBushes } =

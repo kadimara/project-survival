@@ -19,8 +19,20 @@ const MOVE_KEYS = [
   'D',
 ];
 
+function releaseAllKeys(): void {
+  for (const key in keys) keys[key] = false;
+}
+
 export function setupPlayerInput(state: GameState): void {
+  // a keyup that happens while another window has focus never reaches us
+  window.addEventListener('blur', releaseAllKeys);
   window.addEventListener('keydown', (e) => {
+    // browser shortcut, not movement — macOS also swallows the keyup of any
+    // key released while Cmd is down
+    if (e.ctrlKey || e.metaKey) {
+      releaseAllKeys();
+      return;
+    }
     if (MOVE_KEYS.includes(e.key)) {
       e.preventDefault();
       state.player.path = [];
