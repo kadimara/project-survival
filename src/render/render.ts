@@ -99,7 +99,7 @@ function lightCanvas(
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
       const far = Math.hypot(x + 0.5 - radius, y + 0.5 - radius) / radius;
-      const near = Math.min(1, Math.max(0, (1 - far) / 0.7));
+      const near = Math.min(1, Math.max(0, (1 - far) / 0.6));
       const share = near * near * (3 - 2 * near) * strength;
       const step = Math.floor(share * LIGHT_STEPS + bayer(x + dx, y + dy));
       image.data[(y * size + x) * 4 + 3] = (step / LIGHT_STEPS) * 255;

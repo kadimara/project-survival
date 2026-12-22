@@ -360,7 +360,7 @@ function glowCanvas(
     const level = sandLevel(left + px, top + py);
     if (level === CREST && light > 0.55) return 'h'; // crests catch the light
     // at night the red thins out dot by dot into the blue sand
-    if (display.night) return light * 1.15 > bayer(px, py) ? 'l' : '.';
+    if (display.night) return light * 2 > bayer(px, py) ? 'l' : '.';
     const lit = shade(level * (1 + light * 0.55), px, py);
     if (lit === shade(level, px, py)) return '.';
     return SAND_SLOTS[lit];
