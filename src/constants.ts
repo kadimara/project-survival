@@ -19,7 +19,8 @@ export const INITIAL_SEED = 414988842;
 // game.ts's frame/simulateTick split)
 export const TICK_MS = 250;
 
-// vpw × vph tiles visible at each zoom level — kept square (vpw === vph) so
+// roughly how many tiles are visible at each zoom level (see pixelScale in
+// render/camera.ts) — kept square (vpw === vph) so
 // the on-screen canvas is always a square that can be fit to the viewport
 export const ZOOM_LEVELS: ZoomLevel[] = [
   { vpw: 16, vph: 16 }, // zoomed in

@@ -389,7 +389,6 @@ export function initColonyGame(): void {
   };
   const toggleDisplay = (setting: keyof DisplaySettings) => {
     display[setting] = !display[setting];
-    fitCanvasDisplaySize(state);
     buildGroundAtlas(refs, state.map, state.floor, state.obstacles);
     buildWorldMapAtlas(refs, state.map, state.floor, state.obstacles);
     showDisplay();
