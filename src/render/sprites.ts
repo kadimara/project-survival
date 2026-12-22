@@ -646,7 +646,7 @@ export const HELD: Record<
   },
   bow: {
     grip: [5, 6],
-    reach: 5,
+    reach: 3,
     rows: [
       '.000...',
       '50ww0..',
