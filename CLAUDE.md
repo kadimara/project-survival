@@ -51,6 +51,7 @@ Module layout, roughly bottom-up:
 
 ### Notes for future changes
 
+- `docs/game-design.md` holds the plan for the game loop, areas and bosses. It is a plan, not a description of what exists.
 - `PLAYER_*` constants in `constants.ts` (color, move duration, attack damage/cooldown, HP cost per move/attack, water-tile move speed, etc.) are the single place player tuning lives — prefer adding there over hardcoding values in `player-actions.ts`/`render.ts`.
 - `WEAPON_DEFS` (`constants.ts`) holds the two player weapons: `sword` (melee) and `bow` (ranged, fires a projectile resolved by `combat.ts`'s `fireProjectile`/`updateProjectiles`). Weapons are crafted via `combine.ts`'s recipes, not found in the world.
 - `README.md` gives a human-facing overview and quickstart; this file is the fuller reference for architecture and conventions — keep both in sync when a change touches module layout or commands.
