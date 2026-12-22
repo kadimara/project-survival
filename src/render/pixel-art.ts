@@ -16,7 +16,8 @@ import { HELD, SPRITES, type SpriteName } from './sprites';
 
 // 16 colors, one letter each: 0 outline, 5 cream, s/S sand, q/r/R rock,
 // w/W wood and earth, g/G leaves, b/B water, e/f/y red, orange and yellow.
-// l and h are firelit sand: yellow and cream by day, warmer than the rest at night.
+// Night has a bluish version of each. l and h are firelit sand, which reuses
+// two of the 16: yellow and cream by day, orange and yellow at night.
 const PALETTES: Record<'day' | 'night', Record<string, string>> = {
   day: {
     0: '#2a1f24',
@@ -41,22 +42,22 @@ const PALETTES: Record<'day' | 'night', Record<string, string>> = {
   night: {
     0: '#0b0d1c',
     5: '#c3cdea',
-    s: '#53575d',
-    S: '#49494b',
-    q: '#455270',
-    r: '#36405d',
-    R: '#262d45',
-    w: '#3f3637',
-    W: '#29232c',
-    g: '#2d4e3e',
-    G: '#1b3532',
+    s: '#4f5c7c',
+    S: '#424d6b',
+    q: '#5a6a90',
+    r: '#38445f',
+    R: '#262f49',
+    w: '#4a4363',
+    W: '#2e2a45',
+    g: '#2f5f62',
+    G: '#1d3f4c',
     b: '#1c4e7f',
     B: '#133667',
-    e: '#c8402f',
-    f: '#f0953a',
-    y: '#ffd968',
-    l: '#b98a5c',
-    h: '#ffd968',
+    e: '#b23a5e',
+    f: '#d98468',
+    y: '#f3dfa6',
+    l: '#d98468',
+    h: '#f3dfa6',
   },
 };
 
