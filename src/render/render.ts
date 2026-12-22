@@ -22,7 +22,7 @@ import {
   WORLD_TILE,
 } from '../constants';
 import { getClampedCamX, getClampedCamY } from './camera';
-import { getHeld, floorAt, obstacleAt } from '../state/state';
+import { getHeld, obstacleAt } from '../state/state';
 import {
   COLORS,
   drawBowIcon,
@@ -42,7 +42,6 @@ import {
   drawActor,
   drawHeld,
   drawSprite,
-  drawWater,
   itemMapSlot,
   palette,
   type Fire,
@@ -72,7 +71,6 @@ function* fires(state: GameState): Generator<Point> {
   yield* state.campfires.values();
 }
 
-const WATER_STEP_MS = 1000; // how often the ripples move on
 const NIGHT_COLOR = 'rgba(3,4,12,0.95)';
 const LIGHT_STEPS = 4; // brightness steps that the dither mixes
 const lights = new Map<string, HTMLCanvasElement>();
@@ -227,25 +225,6 @@ export function render(state: GameState, now: number): void {
     lit.push({ type: 'furnace', x: x * TILE - camX, y: y * TILE - camY });
   for (const { x, y } of state.campfires.values())
     lit.push({ type: 'campfire', x: x * TILE - camX, y: y * TILE - camY });
-
-  // water ripples; anything standing in it but reeds hides the water anyway
-  const step = Math.floor(now / WATER_STEP_MS);
-  for (let y = Math.floor(camY / TILE); y * TILE < camY + canvas.height; y++)
-    for (let x = Math.floor(camX / TILE); x * TILE < camX + canvas.width; x++) {
-      if (state.map[y]?.[x] !== OASIS || floorAt(state, x, y)) continue;
-      const obstacle = obstacleAt(state, x, y);
-      if (obstacle && obstacle !== 'reed') continue;
-      const sx = x * TILE - camX,
-        sy = y * TILE - camY;
-      if (pixelArt) {
-        drawWater(ctx, display, state.map, x, y, sx, sy, step, lit);
-        if (obstacle) drawSprite(ctx, display, 'reed', sx, sy, lit);
-      } else if (!obstacle) {
-        const spot = x * 7 + y * 5; // so neighboring tiles don't line up
-        ctx.fillStyle = 'rgba(255,255,255,0.3)';
-        ctx.fillRect(sx + (spot % 10), sy + ((spot + step) % TILE), 6, 1);
-      }
-    }
 
   // the pixel art bakes firelight into the ground itself (see pixel-art.ts)
   if (display.lighting && !pixelArt)

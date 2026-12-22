@@ -417,15 +417,6 @@ function groundTile(
 }
 
 const WATER = 4; // the water texture repeats every 4 tiles
-const WATER_FRAMES = 8; // steps in which a ripple moves to the next one
-
-const waterAround = (map: number[][], x: number, y: number) => {
-  let near = '';
-  for (let ny = y - 1; ny <= y + 1; ny++)
-    for (let nx = x - 1; nx <= x + 1; nx++)
-      near += map[ny]?.[nx] === OASIS ? '1' : '0';
-  return near;
-};
 
 // a tile of the oasis, including the sand just outside it: `near` lists which
 // of the 3x3 tiles around it are water ('1') or not ('0'). Blending those
@@ -435,7 +426,6 @@ function waterTile(
   near: string,
   x: number,
   y: number,
-  frame = 0,
 ): HTMLCanvasElement {
   const col = x % WATER,
     row = y % WATER;
@@ -454,51 +444,21 @@ function waterTile(
       Number(near[ny * 3 + nx]) * a * b
     );
   };
-  return bake(
-    display,
-    `water ${near} ${col},${row} ${frame}`,
-    TILE,
-    TILE,
-    (px, py) => {
-      const d = depth(px, py);
-      if (d < 0.3) return '.';
-      if (d < 0.5) return 'S'; // wet sand
-      if (d < 0.58) return '5';
-      if (d < 0.9 && depth(px, py - 4) < 0.56) return 'B'; // shaded far bank
-      const gx = col * TILE + px,
-        gy = row * TILE + py,
-        size = WATER * TILE;
-      const ripple = Math.sin(
-        turn(11, gy, size) +
-          Math.sin(turn(1, gx, size)) * 1.6 +
-          turn(1, frame, WATER_FRAMES),
-      );
-      if (ripple > 0.93 && noise(gx >> 3, gy >> 1) > 0.55) return '5';
-      return shade(1.66, px, py) === 1 ? 'B' : 'b';
-    },
-  );
-}
-
-// one tile of moving water, drawn per frame over the still one in the atlas
-export function drawWater(
-  ctx: CanvasRenderingContext2D,
-  display: DisplaySettings,
-  map: number[][],
-  x: number,
-  y: number,
-  sx: number,
-  sy: number,
-  step: number,
-  fires: Fire[],
-): void {
-  paint(
-    ctx,
-    display,
-    (d) => waterTile(d, waterAround(map, x, y), x, y, step % WATER_FRAMES),
-    Math.round(sx),
-    Math.round(sy),
-    fires,
-  );
+  return bake(display, `water ${near} ${col},${row}`, TILE, TILE, (px, py) => {
+    const d = depth(px, py);
+    if (d < 0.3) return '.';
+    if (d < 0.5) return 'S'; // wet sand
+    if (d < 0.58) return '5';
+    if (d < 0.9 && depth(px, py - 4) < 0.56) return 'B'; // shaded far bank
+    const gx = col * TILE + px,
+      gy = row * TILE + py,
+      size = WATER * TILE;
+    const ripple = Math.sin(
+      turn(11, gy, size) + Math.sin(turn(1, gx, size)) * 1.6,
+    );
+    if (ripple > 0.93 && noise(gx >> 3, gy >> 1) > 0.55) return '5';
+    return shade(1.66, px, py) === 1 ? 'B' : 'b';
+  });
 }
 
 // paints the ground for tiles (x0,y0)..(x1,y1); fires, the player and
@@ -587,7 +547,10 @@ function paintGround(
   eachTile(0, (x, y) => {
     const type = at(x, y);
     const floorType = floor.get(x + ',' + y);
-    const near = waterAround(map, x, y);
+    let near = '';
+    for (let ny = y - 1; ny <= y + 1; ny++)
+      for (let nx = x - 1; nx <= x + 1; nx++)
+        near += map[ny]?.[nx] === OASIS ? '1' : '0';
     if (near.includes('1'))
       paint(
         ctx,
