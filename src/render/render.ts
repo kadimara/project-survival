@@ -119,7 +119,7 @@ export function renderWorldMap(state: GameState): void {
   // same color
   const { display } = state.refs;
   const slots = palette(display);
-  worldCtx.fillStyle = display.pixelArt ? slots[3] : COLORS[DIRT][0];
+  worldCtx.fillStyle = display.pixelArt ? slots.s : COLORS[DIRT][0];
   worldCtx.fillRect(0, 0, worldCanvas.width, worldCanvas.height);
   worldCtx.drawImage(worldAtlas, 0, 0);
   const drawMarker = (x: number, y: number, color: string) => {
@@ -157,7 +157,7 @@ export function renderWorldMap(state: GameState): void {
     drawMarker(
       en.tileX,
       en.tileY,
-      display.pixelArt ? slots[4] : ENEMY_DEFS[en.type].colors.primary,
+      display.pixelArt ? slots.e : ENEMY_DEFS[en.type].colors.primary,
     );
   }
   drawMarker(
@@ -272,7 +272,7 @@ export function render(state: GameState, now: number): void {
     const alpha = 1 - age / fadeMs;
     if (pixelArt) {
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = slots[isWater ? 4 : 2];
+      ctx.fillStyle = slots[isWater ? '5' : 'S'];
       if (isWater) ctx.fillRect(sx + 3, sy + 8, 10, 1);
       else {
         ctx.fillRect(sx + 4, sy + 5, 3, 2);

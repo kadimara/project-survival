@@ -14,32 +14,49 @@ import type {
 } from '../types/types';
 import { HELD, SPRITES, type SpriteName } from './sprites';
 
-// 0 outline .. 5 brightest (3 is the sand itself), e/f/g fire and food,
-// l firelit sand
+// 16 colors, one letter each: 0 outline, 5 cream, s/S sand, q/r/R rock,
+// w/W wood and earth, g/G leaves, b/B water, e/f/y red, orange and yellow.
+// l and h are firelit sand: yellow and cream by day, warmer than the rest at night.
 const PALETTES: Record<'day' | 'night', Record<string, string>> = {
   day: {
-    0: '#1a1028',
-    1: '#3d1f45',
-    2: '#7b2f4b',
-    3: '#c4533f',
-    4: '#ee9a4d',
-    5: '#ffdf9a',
-    e: '#c4533f',
-    f: '#ee9a4d',
-    g: '#ffdf9a',
-    l: '#ee9a4d',
+    0: '#2a1f24',
+    5: '#f5ead0',
+    s: '#dcb67a',
+    S: '#c0965c',
+    q: '#b5aa98',
+    r: '#8c8279',
+    R: '#5f5853',
+    w: '#a56c3c',
+    W: '#69422a',
+    g: '#74a048',
+    G: '#416a34',
+    b: '#45a0b0',
+    B: '#2c6c8a',
+    e: '#c8402f',
+    f: '#f0953a',
+    y: '#ffd968',
+    l: '#ffd968',
+    h: '#f5ead0',
   },
   night: {
-    0: '#080a1c',
-    1: '#161c42',
-    2: '#2c3568',
-    3: '#4a5890',
-    4: '#90a2d4',
-    5: '#e6ecff',
-    e: '#c4533f',
-    f: '#ee9a4d',
-    g: '#ffdf9a',
-    l: '#b0705c',
+    0: '#0b0d1c',
+    5: '#c3cdea',
+    s: '#53575d',
+    S: '#49494b',
+    q: '#455270',
+    r: '#36405d',
+    R: '#262d45',
+    w: '#3f3637',
+    W: '#29232c',
+    g: '#2d4e3e',
+    G: '#1b3532',
+    b: '#1c4e7f',
+    B: '#133667',
+    e: '#c8402f',
+    f: '#f0953a',
+    y: '#ffd968',
+    l: '#b98a5c',
+    h: '#ffd968',
   },
 };
 
@@ -48,16 +65,16 @@ export const palette = (display: DisplaySettings) =>
 
 // color slot per kind of tile/item on the world map
 export const MAP_SLOTS: Record<ObstacleType | FloorType, string> = {
-  stone: '2',
+  stone: 'r',
   furnace: 'f',
   campfire: 'f',
-  wood: '4',
-  berryBush: '0',
-  tree: '0',
-  cactus: '0',
-  reed: '0',
-  dirt: '3',
-  soil: '1',
+  wood: 'w',
+  berryBush: 'g',
+  tree: 'G',
+  cactus: 'g',
+  reed: 'g',
+  dirt: 'w',
+  soil: 'W',
 };
 export const itemMapSlot = (type: ItemType) => (type === 'ore' ? '5' : 'f');
 
@@ -90,7 +107,7 @@ function bake(
   return canvas;
 }
 
-const FLAMES = ['e', 'f', 'g'];
+const FLAMES = ['e', 'f', 'y', '5'];
 
 export function spriteCanvas(
   display: DisplaySettings,
@@ -142,7 +159,7 @@ export function drawShadow(
 ): void {
   const x = Math.round(sx),
     y = Math.round(sy);
-  ctx.fillStyle = palette(display)[2];
+  ctx.fillStyle = palette(display).S;
   ctx.fillRect(x + 3, y + 13, 12, 1);
   ctx.fillRect(x + 2, y + 14, 15, 2);
 }
@@ -166,7 +183,7 @@ export function drawActor(
   });
 }
 
-const HAND = ['.00.', '0330', '0330', '.00.'];
+const HAND = ['.00.', '0SS0', '0SS0', '.00.'];
 
 // something in the player's hand on the left or right side of the screen,
 // for a player standing on the tile at (sx,sy)
@@ -194,7 +211,7 @@ export function drawHeld(
   const colors = palette(display);
   ctx.fillStyle = colors[0];
   ctx.fillRect(4, -2, reach, 4);
-  ctx.fillStyle = colors[3];
+  ctx.fillStyle = colors.s;
   ctx.fillRect(4, -1, reach, 2);
   ctx.drawImage(item, 6 + reach - grip[0], -grip[1]);
   ctx.drawImage(hand, 4 + reach, -2);
@@ -233,8 +250,9 @@ function sandLevel(px: number, py: number): number {
   return noise(px, py) > 0.987 ? 2.2 : 2.58;
 }
 
+const SAND_SLOTS = ['S', 'S', 'S', 's', 'l', 'h'];
 const sandSlot = (px: number, py: number) =>
-  String(shade(sandLevel(px, py), px, py));
+  SAND_SLOTS[shade(sandLevel(px, py), px, py)];
 
 const CREST = 2.89;
 const FIRE_REACH = 5; // tiles around a fire that its light touches
@@ -256,10 +274,10 @@ function glowCanvas(
     const tiles = Math.hypot(px - GLOW / 2, py - GLOW / 2) / TILE;
     const light = Math.max(0, 1 - tiles / FIRE_RADIUS[type]);
     const level = sandLevel(left + px, top + py);
-    if (level === CREST && light > 0.55) return 'g'; // crests catch the light
+    if (level === CREST && light > 0.55) return 'h'; // crests catch the light
     const lit = shade(level * (1 + light * 0.55), px, py);
     if (lit === shade(level, px, py)) return '.';
-    return lit === 5 ? 'g' : lit === 4 ? 'l' : String(lit);
+    return SAND_SLOTS[lit];
   });
 }
 
@@ -297,18 +315,18 @@ function groundTile(
   return bake(display, name, TILE, TILE, (px, py) => {
     const edge = edgeDistance(px, py, joins);
     const n = noise(px + variant * 16, py);
-    if (material === 'soil') return py % 5 === 0 || n > 0.85 ? '0' : '1';
+    if (material === 'soil') return py % 5 === 0 || n > 0.9 ? 'w' : 'W';
     if (edge < 0) return '.';
     if (material === 'dirt')
-      return Math.min(edge / 5, 0.55) > bayer(px, py) ? '2' : '.';
+      return Math.min(edge / 5, 0.55) > bayer(px, py) ? 'w' : '.';
     if (edge === 0) return '0';
     // the front of the rock, seen below its flat top
-    if (!(joins & DOWN) && py > 8) return '1';
-    if (!(joins & UP) && py === 2 && px % 4 === 2) return '3';
+    if (!(joins & DOWN) && py > 8) return 'R';
+    if (!(joins & UP) && py === 2 && px % 4 === 2) return 'q';
     const crack = 8 + Math.round(Math.sin(px * 0.35 + variant * 2) * 2);
-    if (py === crack && noise(px >> 2, variant) > 0.45) return '1';
+    if (py === crack && noise(px >> 2, variant) > 0.45) return 'R';
     const rough = noise((px >> 1) + variant * 8, py >> 1) > 0.9;
-    return rough && bayer(px, py) < 0.4 ? '1' : '2';
+    return rough && bayer(px, py) < 0.4 ? 'R' : 'r';
   });
 }
 
@@ -343,17 +361,17 @@ function waterTile(
   return bake(display, `water ${near} ${col},${row}`, TILE, TILE, (px, py) => {
     const d = depth(px, py);
     if (d < 0.3) return '.';
-    if (d < 0.5) return '2'; // wet sand
-    if (d < 0.58) return '3';
-    if (d < 0.9 && depth(px, py - 4) < 0.56) return '1'; // shaded far bank
+    if (d < 0.5) return 'S'; // wet sand
+    if (d < 0.58) return '5';
+    if (d < 0.9 && depth(px, py - 4) < 0.56) return 'B'; // shaded far bank
     const gx = col * TILE + px,
       gy = row * TILE + py,
       size = WATER * TILE;
     const ripple = Math.sin(
       turn(11, gy, size) + Math.sin(turn(1, gx, size)) * 1.6,
     );
-    if (ripple > 0.93 && noise(gx >> 3, gy >> 1) > 0.55) return '4';
-    return String(shade(1.66, px, py));
+    if (ripple > 0.93 && noise(gx >> 3, gy >> 1) > 0.55) return '5';
+    return shade(1.66, px, py) === 1 ? 'B' : 'b';
   });
 }
 
@@ -430,7 +448,7 @@ function paintGround(
   });
   eachTile(1, (x, y) => {
     if (at(x, y) !== 'stone') return;
-    ctx.fillStyle = palette(display)[2];
+    ctx.fillStyle = palette(display).S;
     ctx.fillRect(x * TILE + 3, y * TILE + 4, TILE, TILE - 1);
   });
 

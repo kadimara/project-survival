@@ -163,7 +163,7 @@ export function patchWorldMapAtlasTile(
     py = y * WORLD_TILE;
   if (refs.display.pixelArt) {
     const kind = type ?? floor.get(x + ',' + y);
-    const slot = kind ? MAP_SLOTS[kind] : map[y][x] === DIRT ? '3' : '1';
+    const slot = kind ? MAP_SLOTS[kind] : map[y][x] === DIRT ? 's' : 'b';
     ctx.fillStyle = palette(refs.display)[slot];
     ctx.fillRect(px, py, WORLD_TILE, WORLD_TILE);
     return;
