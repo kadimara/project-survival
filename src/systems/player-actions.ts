@@ -19,6 +19,7 @@ import {
   PLAYER_ATK_COOLDOWN_TICKS,
   PLAYER_ATK_DAMAGE,
   PLAYER_WATER_MOVE_TICKS,
+  POOP_WASTE_SHARE,
   TICK_MS,
   weaponRange,
   WEAPON_DEFS,
@@ -143,9 +144,9 @@ export function tryMove(
 }
 
 // consumes the held item, if it's usable (heals). Triggered by the "Use
-// item" button, which is only shown while something is held. When at least
-// half of the healing goes to waste because hp is (nearly) full, the player
-// also drops a poop item at their feet (see placeItemNear), which combines
+// item" button, which is only shown while something is held. When most of
+// the healing goes to waste because hp is (nearly) full (see
+// POOP_WASTE_SHARE in constants.ts), the player also drops a poop item at their feet (see placeItemNear), which combines
 // with dirt to make more soil (see RECIPES in systems/combine.ts). Anything else held just declines with a toast,
 // since it's not food (see FOOD_HEAL_AMOUNTS in constants.ts).
 export function useHeldItem(state: GameState, hud: HudRefs, hand: Hand): void {
@@ -159,7 +160,7 @@ export function useHeldItem(state: GameState, hud: HudRefs, hand: Hand): void {
   }
   setHeld(player, hand, null);
   const healed = Math.min(healAmount, player.maxHp - player.hp);
-  const poops = healed <= healAmount / 2;
+  const poops = healAmount - healed >= healAmount * POOP_WASTE_SHARE;
   player.hp += healed;
   if (poops) placeItemNear(state, player.tileX, player.tileY, 'poop');
   // one text, since two at once would overlap; hp can be a half

@@ -411,25 +411,25 @@ describe('useHeldItem', () => {
     };
   };
 
-  it('only heals when less than half of the food is wasted', () => {
+  it('only heals when less than 80% of the food is wasted', () => {
     expect(eat('meat', 20)).toEqual({
       hp: 70,
       held: null,
       poops: 0,
       text: '+50',
     });
-    expect(eat('meat', 74.5)).toMatchObject({ hp: 100, poops: 0 });
-    expect(eat('berry', 87)).toMatchObject({ hp: 100, poops: 0 });
+    expect(eat('meat', 89.5)).toMatchObject({ hp: 100, poops: 0 });
+    expect(eat('berry', 94.5)).toMatchObject({ hp: 100, poops: 0 });
   });
 
-  it('heals and poops when at least half of the food is wasted', () => {
-    expect(eat('meat', 75)).toEqual({
+  it('heals and poops when at least 80% of the food is wasted', () => {
+    expect(eat('meat', 90)).toEqual({
       hp: 100,
       held: null,
       poops: 1,
-      text: '+25 poop',
+      text: '+10 poop',
     });
-    expect(eat('berry', 87.5)).toMatchObject({ hp: 100, poops: 1 });
+    expect(eat('berry', 95)).toMatchObject({ hp: 100, poops: 1 });
   });
 
   it('only poops at full hp', () => {

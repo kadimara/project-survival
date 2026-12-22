@@ -341,8 +341,8 @@ export const ITEM_DEFS: Record<
   berry: {
     colors: { primary: '#e0333f', secondary: '#8a1620' },
   },
-  // dropped when at least half of a food's healing is wasted on (nearly) full
-  // hp (see useHeldItem in systems/player-actions.ts) — combine with a
+  // dropped when most of a food's healing is wasted on (nearly) full hp (see
+  // POOP_WASTE_SHARE and useHeldItem in systems/player-actions.ts) — combine with a
   // held dirt floor tile to make more soil (see RECIPES in
   // systems/combine.ts). Deliberately close to dirt's brown but darker, so
   // the two still read apart.
@@ -503,6 +503,8 @@ export const CACTUS_FRUIT_HEAL_AMOUNT = 50;
 // reliable renewable staple (see systems/farming.ts) rather than the best
 // healing option.
 export const BERRY_HEAL_AMOUNT = 25;
+// the player poops when at least this share of a food's healing is wasted
+export const POOP_WASTE_SHARE = 0.8;
 
 // food items that heal on use/eat, and by how much — shared by
 // player-actions.ts's useHeldItem (the player eating) and systems/ai.ts (a
