@@ -22,6 +22,7 @@ import type {
   Cactus,
   CampfireJob,
   Dir,
+  DisplaySettings,
   EnemyType,
   FloorType,
   GameRefs,
@@ -41,6 +42,29 @@ import { makeEnemy } from '../entities/entities';
 import { makeBerryBushAt, makeCactusAt, makeTreeAt, paintOasis } from './state';
 
 export const SAVE_KEY = 'project-survival-save-v1';
+const DISPLAY_KEY = 'project-survival-display';
+
+export function loadDisplay(): DisplaySettings {
+  let saved: Partial<DisplaySettings> | null = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(DISPLAY_KEY) ?? 'null');
+  } catch {
+    // unreadable or blocked storage: fall through to the defaults
+  }
+  return {
+    pixelArt: saved?.pixelArt !== false,
+    lighting: saved?.lighting !== false,
+    night: saved?.night === true,
+  };
+}
+
+export function saveDisplay(display: DisplaySettings): void {
+  try {
+    localStorage.setItem(DISPLAY_KEY, JSON.stringify(display));
+  } catch {
+    // blocked storage: the choice just isn't remembered
+  }
+}
 
 // grid-cell byte id, 0 = no obstacle (open ground). Room for 255 obstacle
 // types before this needs to grow past one byte per cell. ids 2 and 5 are

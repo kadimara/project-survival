@@ -40,6 +40,8 @@ Module layout, roughly bottom-up:
   - `render.ts`: the main per-frame draw (`render`) plus the world-map overview (`renderWorldMap`), reading `GameState` and calling into `rendering.ts`'s primitives.
   - `rendering.ts`: low-level canvas drawing functions (tiles, entity squares, HP bars) that take only primitive values, not `GameState`.
   - `ground-atlas.ts`: pre-renders the static terrain to an offscreen canvas so the per-frame draw is just a `drawImage` blit plus dynamic entities/effects on top.
+  - `pixel-art.ts` / `sprites.ts` / `legend.ts`: the pixel art style. Sprites are text, one character per pixel, where each character is a color slot in `PALETTES` (day and night). A new obstacle/item/enemy type needs a sprite here as well as colors in `constants.ts` (used by the blocky style).
+  - Players switch style, lighting and night with P/L/N; the choice lives in `refs.display` (`DisplaySettings`) and is stored apart from the save. Every visual change must work in both styles.
   - `camera.ts`: viewport/zoom math and screen↔tile coordinate conversion.
 - **`ui/hud.ts`** — DOM stat bar, toast messages, and the world-map overlay open/close. Pure DOM manipulation (`document.getElementById` via a `byId` helper); never touches game logic directly — `game.ts` injects callbacks where the two need to meet.
 - **`game.ts`** — the orchestrator: builds `GameRefs`/`GameState`, wires every DOM event listener (click, keydown, wheel, resize), and runs the `requestAnimationFrame` tick loop. This is the file to read first to see how everything connects.

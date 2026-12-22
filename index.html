@@ -50,6 +50,18 @@
           <button id="zoom-out-btn" class="zoom-btn">&minus;</button>
         </div>
 
+        <div class="display-controls">
+          <button id="art-btn" class="toolbar-btn">
+            Pixel art <span class="key">P</span>
+          </button>
+          <button id="light-btn" class="toolbar-btn">
+            Lighting <span class="key">L</span>
+          </button>
+          <button id="night-btn" class="toolbar-btn">
+            Night <span class="key">N</span>
+          </button>
+        </div>
+
         <div class="toast" id="toast"></div>
 
         <div class="use-item-row" id="use-item-row">
@@ -75,19 +87,35 @@
 
       <div class="legend">
         <span class="legend-item">
-          <span class="swatch" style="background: #d99a3f"></span>
+          <span
+            class="swatch"
+            data-sprite="player"
+            style="background-color: #d99a3f"
+          ></span>
           you
         </span>
         <span class="legend-item">
-          <span class="swatch" style="background: #8a8478"></span>
+          <span
+            class="swatch"
+            data-sprite="stone"
+            style="background-color: #8a8478"
+          ></span>
           obstacle
         </span>
         <span class="legend-item">
-          <span class="swatch" style="background: #c1392b"></span>
+          <span
+            class="swatch"
+            data-sprite="cactusFruit"
+            style="background-color: #c1392b"
+          ></span>
           food
         </span>
         <span class="legend-item">
-          <span class="swatch" style="background: #9c8465"></span>
+          <span
+            class="swatch"
+            data-sprite="jerboa"
+            style="background-color: #9c8465"
+          ></span>
           enemy
         </span>
       </div>

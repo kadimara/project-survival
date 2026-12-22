@@ -60,6 +60,9 @@ export function createTestHudRefs(): HudRefs {
     seedRandomBtn: stubEl(),
     zoomInBtn: stubEl(),
     zoomOutBtn: stubEl(),
+    artBtn: stubEl(),
+    lightBtn: stubEl(),
+    nightBtn: stubEl(),
   };
 }
 

@@ -13,16 +13,20 @@ npm run dev
 
 Then open the printed local URL in a browser.
 
+## Display switches
+
+Press **P** for pixel art or blocky art, **L** for lighting and **N** for night, or use the buttons at the bottom left. The choice is remembered in your browser.
+
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Start the Vite dev server |
-| `npm run build` | Typecheck (`tsc -b`) then production-build with Vite |
-| `npm run lint` | ESLint |
-| `npm run format` | Prettier, writes in place |
-| `npm run preview` | Serve the production build locally |
-| `npm test` | Run the Vitest unit suite |
+| Command           | What it does                                         |
+| ----------------- | ---------------------------------------------------- |
+| `npm run dev`     | Start the Vite dev server                            |
+| `npm run build`   | Typecheck (`tsc -b`) then production-build with Vite |
+| `npm run lint`    | ESLint                                               |
+| `npm run format`  | Prettier, writes in place                            |
+| `npm run preview` | Serve the production build locally                   |
+| `npm test`        | Run the Vitest unit suite                            |
 
 ## Architecture
 

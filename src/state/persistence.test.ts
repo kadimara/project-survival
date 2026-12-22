@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadGame, SAVE_KEY, saveGame } from './persistence';
+import {
+  loadDisplay,
+  loadGame,
+  SAVE_KEY,
+  saveDisplay,
+  saveGame,
+} from './persistence';
 import {
   createTestEnemy,
   createTestGameState,
@@ -103,5 +109,19 @@ describe('loadGame', () => {
     });
 
     expect(loadGame(createTestRefs())).toBeNull();
+  });
+});
+
+describe('display settings', () => {
+  it('remembers the choice, and falls back to the defaults', () => {
+    const defaults = { pixelArt: true, lighting: true, night: false };
+    expect(loadDisplay()).toEqual(defaults);
+
+    const chosen = { pixelArt: false, lighting: false, night: true };
+    saveDisplay(chosen);
+    expect(loadDisplay()).toEqual(chosen);
+
+    store.set('project-survival-display', '{broken');
+    expect(loadDisplay()).toEqual(defaults);
   });
 });

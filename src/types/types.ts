@@ -45,8 +45,8 @@ export type ItemType =
   | 'fishingRod';
 export type CarryType = ObstacleType | ItemType | FloorType;
 
-// 'jerboa' is a small skittish desert rodent that roams the whole map searching for loose food items, steals one
-// when it finds it, and flees rather than ever fighting back (see
+// 'jerboa' is a small skittish desert rodent that roams the whole map
+// searching for loose food items, steals one when it finds it, and flees rather than ever fighting back (see
 // systems/ai.ts's updateEnemy); 'boulderGuardian' lives in and defends a
 // specific boulder-cluster structure (see planGuardianClusters in
 // worldgen.ts) rather than roaming freely — see ENEMY_DEFS in constants.ts
@@ -270,7 +270,15 @@ export interface Projectile {
   landTick: number; // state.tick count at which damage applies
 }
 
+// how the world is drawn — a per-browser preference, not part of a save
+export interface DisplaySettings {
+  pixelArt: boolean; // false = the original blocky squares
+  lighting: boolean; // fires light up their surroundings
+  night: boolean;
+}
+
 export interface GameRefs {
+  display: DisplaySettings;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   worldCanvas: HTMLCanvasElement;
@@ -300,6 +308,9 @@ export interface HudRefs {
   seedRandomBtn: HTMLElement;
   zoomInBtn: HTMLElement;
   zoomOutBtn: HTMLElement;
+  artBtn: HTMLElement;
+  lightBtn: HTMLElement;
+  nightBtn: HTMLElement;
 }
 
 export interface GameState {

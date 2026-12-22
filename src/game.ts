@@ -1,7 +1,7 @@
 // Orchestrator: builds the game state and DOM refs, wires every DOM event
 // listener, and drives the tick/render loop. Behavior itself lives in the
 // other modules — this file only connects them.
-import type { GameRefs, GameState, Hand } from './types/types';
+import type { DisplaySettings, GameRefs, GameState, Hand } from './types/types';
 import {
   DEFAULT_ZOOM_INDEX,
   MAP_H,
@@ -24,7 +24,13 @@ import {
   setAttackTarget,
   walkable as stateWalkable,
 } from './state/state';
-import { loadGame, SAVE_KEY, saveGame } from './state/persistence';
+import {
+  loadDisplay,
+  loadGame,
+  SAVE_KEY,
+  saveDisplay,
+  saveGame,
+} from './state/persistence';
 import {
   dirBetween,
   spawnEnemies,
@@ -55,9 +61,12 @@ import {
   enableDragPan,
   setMapOpen,
   showToast,
+  updateDisplayButtons,
   updateHud,
 } from './ui/hud';
 import { render, renderWorldMap } from './render/render';
+import { buildGroundAtlas, buildWorldMapAtlas } from './render/ground-atlas';
+import { updateLegend } from './render/legend';
 
 let started = false;
 
@@ -156,6 +165,7 @@ export function initColonyGame(): void {
   worldAtlasCtx.imageSmoothingEnabled = false;
 
   const refs: GameRefs = {
+    display: loadDisplay(),
     canvas,
     ctx,
     worldCanvas,
@@ -362,6 +372,24 @@ export function initColonyGame(): void {
     save();
   });
 
+  // ---- display switches ----
+  const { display } = refs;
+  const showDisplay = () => {
+    updateDisplayButtons(hud, display);
+    updateLegend(display);
+  };
+  const toggleDisplay = (setting: keyof DisplaySettings) => {
+    display[setting] = !display[setting];
+    buildGroundAtlas(refs, state.map, state.floor, state.obstacles);
+    buildWorldMapAtlas(refs, state.map, state.floor, state.obstacles);
+    showDisplay();
+    saveDisplay(display);
+  };
+  hud.artBtn.addEventListener('click', () => toggleDisplay('pixelArt'));
+  hud.lightBtn.addEventListener('click', () => toggleDisplay('lighting'));
+  hud.nightBtn.addEventListener('click', () => toggleDisplay('night'));
+  showDisplay();
+
   // ---- keyboard shortcuts ----
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return; // typing a seed
@@ -369,6 +397,9 @@ export function initColonyGame(): void {
     if (e.key === '-' || e.key === '_') applyZoom(state, state.zoomIndex + 1);
     if (e.key === 'm' || e.key === 'M')
       setMapOpen(state, hud, !state.mapOpen, () => renderWorldMap(state));
+    if (e.key === 'p' || e.key === 'P') toggleDisplay('pixelArt');
+    if (e.key === 'l' || e.key === 'L') toggleDisplay('lighting');
+    if (e.key === 'n' || e.key === 'N') toggleDisplay('night');
     if (e.key === 'Escape') {
       setMapOpen(state, hud, false, () => renderWorldMap(state));
     }

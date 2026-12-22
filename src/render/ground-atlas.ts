@@ -32,9 +32,28 @@ import {
   drawTile,
   drawTreeTrunk,
 } from './rendering';
+import {
+  buildPixelGround,
+  MAP_SLOTS,
+  palette,
+  patchPixelGround,
+} from './pixel-art';
 import { DIRT } from '../worldgen/worldgen';
 
 export function patchGroundAtlasTile(
+  refs: GameRefs,
+  map: number[][],
+  floor: Map<string, FloorType>,
+  obstacles: Map<string, ObstacleType>,
+  x: number,
+  y: number,
+): void {
+  if (refs.display.pixelArt)
+    patchPixelGround(refs, map, floor, obstacles, x, y);
+  else patchBlockyTile(refs, map, floor, x, y, obstacles.get(x + ',' + y));
+}
+
+function patchBlockyTile(
   refs: GameRefs,
   map: number[][],
   floor: Map<string, FloorType>,
@@ -120,9 +139,13 @@ export function buildGroundAtlas(
   floor: Map<string, FloorType>,
   obstacles: Map<string, ObstacleType>,
 ): void {
+  if (refs.display.pixelArt) {
+    buildPixelGround(refs, map, floor, obstacles);
+    return;
+  }
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
-      patchGroundAtlasTile(refs, map, floor, x, y, obstacles.get(x + ',' + y));
+      patchBlockyTile(refs, map, floor, x, y, obstacles.get(x + ',' + y));
     }
   }
 }
@@ -138,6 +161,13 @@ export function patchWorldMapAtlasTile(
   const ctx = refs.worldAtlasCtx;
   const px = x * WORLD_TILE,
     py = y * WORLD_TILE;
+  if (refs.display.pixelArt) {
+    const kind = type ?? floor.get(x + ',' + y);
+    const slot = kind ? MAP_SLOTS[kind] : map[y][x] === DIRT ? '3' : '1';
+    ctx.fillStyle = palette(refs.display)[slot];
+    ctx.fillRect(px, py, WORLD_TILE, WORLD_TILE);
+    return;
+  }
   if (type) {
     ctx.fillStyle = OBSTACLE_DEFS[type].colors.primary;
     ctx.fillRect(px, py, WORLD_TILE, WORLD_TILE);

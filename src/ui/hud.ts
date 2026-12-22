@@ -1,6 +1,12 @@
 // HUD stat bar, toast messages, and the world-map overlay: DOM refs plus
 // pure render/open/close functions.
-import type { CarryType, GameState, HudRefs, ItemType } from '../types/types';
+import type {
+  CarryType,
+  DisplaySettings,
+  GameState,
+  HudRefs,
+  ItemType,
+} from '../types/types';
 import { FOOD_HEAL_AMOUNTS, WORLD_TILE } from '../constants';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -28,6 +34,9 @@ export function createHudRefs(): HudRefs {
     seedRandomBtn: byId('seed-random-btn'),
     zoomInBtn: byId('zoom-in-btn'),
     zoomOutBtn: byId('zoom-out-btn'),
+    artBtn: byId('art-btn'),
+    lightBtn: byId('light-btn'),
+    nightBtn: byId('night-btn'),
   };
 }
 
@@ -51,6 +60,15 @@ export function updateHud(state: GameState, hud: HudRefs): void {
   hud.statCarryRight.textContent = player.heldRight ?? 'nothing';
   updateUseButton(hud.useItemLeftBtn, player.heldLeft);
   updateUseButton(hud.useItemRightBtn, player.heldRight);
+}
+
+export function updateDisplayButtons(
+  hud: HudRefs,
+  display: DisplaySettings,
+): void {
+  hud.artBtn.setAttribute('aria-pressed', String(display.pixelArt));
+  hud.lightBtn.setAttribute('aria-pressed', String(display.lighting));
+  hud.nightBtn.setAttribute('aria-pressed', String(display.night));
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;

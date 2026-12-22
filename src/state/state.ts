@@ -165,9 +165,9 @@ export function setObstacle(
     state.refs,
     state.map,
     state.floor,
+    state.obstacles,
     x,
     y,
-    state.obstacles.get(key),
   );
   patchWorldMapAtlasTile(
     state.refs,
@@ -203,9 +203,9 @@ export function setFloor(
     state.refs,
     state.map,
     state.floor,
+    state.obstacles,
     x,
     y,
-    state.obstacles.get(key),
   );
   patchWorldMapAtlasTile(
     state.refs,

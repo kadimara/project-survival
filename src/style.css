@@ -135,6 +135,13 @@ canvas#game {
   display: inline-block;
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
+.swatch.sprite {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  background-color: transparent !important;
+  image-rendering: pixelated;
+}
 .hint {
   margin-top: 8px;
   flex: 0 0 auto;
@@ -225,6 +232,20 @@ canvas#game {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+/* above the use-item buttons, clear of the zoom buttons */
+.display-controls {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.toolbar-btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .zoom-btn {
   width: 26px;

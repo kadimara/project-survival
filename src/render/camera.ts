@@ -30,14 +30,19 @@ export function fitCanvasDisplaySize(state: GameState): void {
   canvas.style.height = side + 'px';
 }
 
+// whole pixels, so sprites and the ground move in step
 export function getClampedCamX(state: GameState): number {
   const camX = state.player.px + TILE / 2 - (state.VP_W * TILE) / 2;
-  return Math.max(0, Math.min(MAP_W * TILE - state.VP_W * TILE, camX));
+  return Math.round(
+    Math.max(0, Math.min(MAP_W * TILE - state.VP_W * TILE, camX)),
+  );
 }
 
 export function getClampedCamY(state: GameState): number {
   const camY = state.player.py + TILE / 2 - (state.VP_H * TILE) / 2;
-  return Math.max(0, Math.min(MAP_H * TILE - state.VP_H * TILE, camY));
+  return Math.round(
+    Math.max(0, Math.min(MAP_H * TILE - state.VP_H * TILE, camY)),
+  );
 }
 
 export function screenToTile(

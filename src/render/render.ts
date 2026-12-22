@@ -37,6 +37,14 @@ import {
   drawTreeCanopy,
   drawWake,
 } from './rendering';
+import {
+  drawActor,
+  drawSprite,
+  itemMapSlot,
+  palette,
+  spriteCanvas,
+} from './pixel-art';
+import type { SpriteName } from './sprites';
 import { DIRT, OASIS } from '../worldgen/worldgen';
 
 // per-tile pseudo-random phase so several furnaces/campfires don't flicker
@@ -45,17 +53,85 @@ function firePhase(x: number, y: number): number {
   return (x * 12.9898 + y * 78.233) % (Math.PI * 2);
 }
 
+// swaps between a fire sprite and its mirror image, so the flames move
+const flick = (now: number, phase: number) =>
+  Math.floor(now / 180 + phase) % 2 === 0;
+
+function* fires(state: GameState): Generator<Point> {
+  yield* state.furnaces.values();
+  yield* state.campfires.values();
+}
+
+const NIGHT_COLOR = 'rgba(8,10,28,0.6)';
+let nightCanvas: HTMLCanvasElement | null = null;
+
+// night: a dark sheet over the view, with holes of light around the player
+// and every fire. Without lighting it's an even, lighter dark.
+function drawDarkness(state: GameState, camX: number, camY: number): void {
+  const { canvas, ctx, display } = state.refs;
+  if (!display.lighting) {
+    ctx.fillStyle = 'rgba(8,10,28,0.45)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+  nightCanvas ??= document.createElement('canvas');
+  // setting the size also clears it
+  nightCanvas.width = canvas.width;
+  nightCanvas.height = canvas.height;
+  const night = nightCanvas.getContext('2d')!;
+  night.fillStyle = NIGHT_COLOR;
+  night.fillRect(0, 0, canvas.width, canvas.height);
+  night.globalCompositeOperation = 'destination-out';
+  const light = (px: number, py: number, tiles: number, strength: number) => {
+    const x = px + TILE / 2 - camX,
+      y = py + TILE / 2 - camY;
+    // hard steps instead of a smooth fade, to match the blocky pixels
+    for (const step of [1, 0.75, 0.5]) {
+      night.fillStyle = `rgba(0,0,0,${strength})`;
+      night.beginPath();
+      night.arc(x, y, tiles * TILE * step, 0, Math.PI * 2);
+      night.fill();
+    }
+  };
+  light(state.player.px, state.player.py, 4.5, 0.35);
+  for (const fire of fires(state)) light(fire.x * TILE, fire.y * TILE, 6, 0.5);
+  ctx.drawImage(nightCanvas, 0, 0);
+}
+
 export function renderWorldMap(state: GameState): void {
   const { worldCanvas, worldCtx, worldAtlas } = state.refs;
   // same sand color as the main canvas background (COLORS[DIRT] in
   // rendering.ts) — this fill only shows through at the atlas's own edges,
   // since patchWorldMapAtlasTile already paints every open-ground cell the
   // same color
-  worldCtx.fillStyle = COLORS[DIRT][0];
+  const { display } = state.refs;
+  const slots = palette(display);
+  worldCtx.fillStyle = display.pixelArt ? slots[3] : COLORS[DIRT][0];
   worldCtx.fillRect(0, 0, worldCanvas.width, worldCanvas.height);
   worldCtx.drawImage(worldAtlas, 0, 0);
+  const drawMarker = (x: number, y: number, color: string) => {
+    if (display.pixelArt) {
+      // few colors to go around, so markers get an outline to stand out
+      worldCtx.fillStyle = slots[0];
+      worldCtx.fillRect(
+        x * WORLD_TILE - 2,
+        y * WORLD_TILE - 2,
+        WORLD_TILE + 4,
+        WORLD_TILE + 4,
+      );
+    }
+    worldCtx.fillStyle = color;
+    worldCtx.fillRect(
+      x * WORLD_TILE - 1,
+      y * WORLD_TILE - 1,
+      WORLD_TILE + 2,
+      WORLD_TILE + 2,
+    );
+  };
   for (const item of state.items.values()) {
-    worldCtx.fillStyle = ITEM_DEFS[item.type].colors.primary;
+    worldCtx.fillStyle = display.pixelArt
+      ? slots[itemMapSlot(item.type)]
+      : ITEM_DEFS[item.type].colors.primary;
     worldCtx.fillRect(
       item.x * WORLD_TILE,
       item.y * WORLD_TILE,
@@ -65,25 +141,23 @@ export function renderWorldMap(state: GameState): void {
   }
   for (const en of state.enemies) {
     if (en.hp <= 0) continue;
-    worldCtx.fillStyle = ENEMY_DEFS[en.type].colors.primary;
-    worldCtx.fillRect(
-      en.tileX * WORLD_TILE - 1,
-      en.tileY * WORLD_TILE - 1,
-      WORLD_TILE + 2,
-      WORLD_TILE + 2,
+    drawMarker(
+      en.tileX,
+      en.tileY,
+      display.pixelArt ? slots[4] : ENEMY_DEFS[en.type].colors.primary,
     );
   }
-  worldCtx.fillStyle = PLAYER_COLOR;
-  worldCtx.fillRect(
-    state.player.tileX * WORLD_TILE - 1,
-    state.player.tileY * WORLD_TILE - 1,
-    WORLD_TILE + 2,
-    WORLD_TILE + 2,
+  drawMarker(
+    state.player.tileX,
+    state.player.tileY,
+    display.pixelArt ? slots[5] : PLAYER_COLOR,
   );
 }
 
 export function render(state: GameState, now: number): void {
-  const { canvas, ctx } = state.refs;
+  const { canvas, ctx, display } = state.refs;
+  const { pixelArt } = display;
+  const slots = palette(display);
   const { player } = state;
   const camX = getClampedCamX(state),
     camY = getClampedCamY(state);
@@ -99,6 +173,19 @@ export function render(state: GameState, now: number): void {
     canvas.height,
   );
 
+  // the pixel art bakes firelight into the ground itself (see pixel-art.ts)
+  if (display.lighting && !pixelArt)
+    for (const fire of fires(state)) {
+      const x = (fire.x + 0.5) * TILE - camX,
+        y = (fire.y + 0.5) * TILE - camY;
+      const r = TILE * 3.5;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
+      glow.addColorStop(0, 'rgba(255,150,60,0.55)');
+      glow.addColorStop(1, 'rgba(255,150,60,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+
   // the furnace body is baked into the atlas above as plain stone; only
   // its firebox glow is redrawn each frame here so it can flicker
   for (const furnace of state.furnaces.values()) {
@@ -106,7 +193,10 @@ export function render(state: GameState, now: number): void {
       sy = furnace.y * TILE - camY;
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
-    drawFurnaceGlow(ctx, TILE, sx, sy, now, firePhase(furnace.x, furnace.y));
+    const phase = firePhase(furnace.x, furnace.y);
+    if (pixelArt)
+      drawSprite(ctx, display, 'furnace', sx, sy, { flip: flick(now, phase) });
+    else drawFurnaceGlow(ctx, TILE, sx, sy, now, phase);
   }
 
   // campfire counterpart of the furnace glow loop above — same baked-as-
@@ -116,7 +206,10 @@ export function render(state: GameState, now: number): void {
       sy = campfire.y * TILE - camY;
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
-    drawCampfireGlow(ctx, TILE, sx, sy, now, firePhase(campfire.x, campfire.y));
+    const phase = firePhase(campfire.x, campfire.y);
+    if (pixelArt)
+      drawSprite(ctx, display, 'campfire', sx, sy, { flip: flick(now, phase) });
+    else drawCampfireGlow(ctx, TILE, sx, sy, now, phase);
   }
 
   // cactus body/fruit are baked into the ground atlas above (see
@@ -129,8 +222,11 @@ export function render(state: GameState, now: number): void {
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
     if (cactus.flashUntil && now < cactus.flashUntil) {
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
-      ctx.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 4);
+      if (pixelArt) drawSprite(ctx, display, 'cactus', sx, sy, { flash: true });
+      else {
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 4);
+      }
     }
     if (cactus.hp < cactus.maxHp)
       drawHpBar(ctx, TILE, sx, sy, cactus.hp / cactus.maxHp);
@@ -157,7 +253,16 @@ export function render(state: GameState, now: number): void {
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
     const alpha = 1 - age / fadeMs;
-    if (isWater) {
+    if (pixelArt) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = slots[isWater ? 4 : 2];
+      if (isWater) ctx.fillRect(sx + 3, sy + 8, 10, 1);
+      else {
+        ctx.fillRect(sx + 4, sy + 5, 3, 2);
+        ctx.fillRect(sx + 9, sy + 10, 3, 2);
+      }
+      ctx.globalAlpha = 1;
+    } else if (isWater) {
       drawWake(ctx, TILE, sx, sy, WAKE_MAX_ALPHA * alpha);
     } else {
       drawStepDarken(ctx, TILE, sx, sy, FOOTPRINT_MAX_ALPHA * alpha);
@@ -181,14 +286,17 @@ export function render(state: GameState, now: number): void {
       sy = smelter.y * TILE - camY;
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
-    drawItemIcon(
-      ctx,
-      TILE,
-      sx,
-      sy,
-      smelter.item,
-      ITEM_DEFS[smelter.item].colors,
-    );
+    // lifted, so the fire underneath stays visible
+    if (pixelArt) drawSprite(ctx, display, smelter.item, sx, sy - 7);
+    else
+      drawItemIcon(
+        ctx,
+        TILE,
+        sx,
+        sy,
+        smelter.item,
+        ITEM_DEFS[smelter.item].colors,
+      );
   }
 
   // campfire counterpart of the smelter loop above — a job's `item` can be
@@ -199,14 +307,17 @@ export function render(state: GameState, now: number): void {
       sy = campfireJob.y * TILE - camY;
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
-    drawItemIcon(
-      ctx,
-      TILE,
-      sx,
-      sy,
-      campfireJob.item,
-      carryColors(campfireJob.item),
-    );
+    if (pixelArt)
+      drawSprite(ctx, display, campfireJob.item as SpriteName, sx, sy - 7);
+    else
+      drawItemIcon(
+        ctx,
+        TILE,
+        sx,
+        sy,
+        campfireJob.item,
+        carryColors(campfireJob.item),
+      );
   }
 
   for (const item of state.items.values()) {
@@ -214,7 +325,9 @@ export function render(state: GameState, now: number): void {
       sy = item.y * TILE - camY;
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
-    drawItemIcon(ctx, TILE, sx, sy, item.type, ITEM_DEFS[item.type].colors);
+    if (pixelArt) drawSprite(ctx, display, item.type, sx, sy);
+    else
+      drawItemIcon(ctx, TILE, sx, sy, item.type, ITEM_DEFS[item.type].colors);
   }
 
   // in-flight ranged shots: lerp between fire-time and land-time positions
@@ -231,7 +344,12 @@ export function render(state: GameState, now: number): void {
       sy = wy - camY;
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
-    drawProjectile(ctx, sx, sy, ITEM_DEFS.bow.colors.primary);
+    drawProjectile(
+      ctx,
+      sx,
+      sy,
+      pixelArt ? slots[5] : ITEM_DEFS.bow.colors.primary,
+    );
   }
 
   // layering: enemies, the player, and every tree's canopy are drawn in one
@@ -261,16 +379,29 @@ export function render(state: GameState, now: number): void {
           const t = Math.min(1, (now - enemy.moveStart) / enemy.moveDur);
           drawSy -= Math.sin(t * Math.PI) * def.hopHeight;
         }
-        drawSquareEntity(
-          ctx,
-          TILE,
-          sx,
-          drawSy,
-          def.colors.primary,
-          def.colors.secondary,
-          def.inset,
-        );
-        if (enemy.flashUntil && now < enemy.flashUntil) {
+        const flashing = now < enemy.flashUntil;
+        if (pixelArt)
+          drawActor(
+            ctx,
+            display,
+            enemy.type,
+            sx,
+            sy,
+            enemy.dir,
+            sy - drawSy,
+            flashing,
+          );
+        else
+          drawSquareEntity(
+            ctx,
+            TILE,
+            sx,
+            drawSy,
+            def.colors.primary,
+            def.colors.secondary,
+            def.inset,
+          );
+        if (flashing && !pixelArt) {
           ctx.fillStyle = 'rgba(255,255,255,0.5)';
           ctx.fillRect(sx + 2, drawSy + 2, TILE - 4, TILE - 4);
         }
@@ -286,16 +417,32 @@ export function render(state: GameState, now: number): void {
     layered.push({
       y: player.py,
       draw: () => {
-        drawSquareEntity(
-          ctx,
-          TILE,
-          sx,
-          sy,
-          PLAYER_COLOR,
-          PLAYER_EDGE,
-          PLAYER_INSET,
-        );
-        if (player.flashUntil && now < player.flashUntil) {
+        const flashing = now < player.flashUntil;
+        if (pixelArt)
+          drawActor(
+            ctx,
+            display,
+            player.dir === 'up' ? 'playerBack' : 'player',
+            sx,
+            sy,
+            player.dir,
+            // a small bob halfway each step
+            player.moving && (now - player.moveStart) * 2 > player.moveDur
+              ? 1
+              : 0,
+            flashing,
+          );
+        else
+          drawSquareEntity(
+            ctx,
+            TILE,
+            sx,
+            sy,
+            PLAYER_COLOR,
+            PLAYER_EDGE,
+            PLAYER_INSET,
+          );
+        if (flashing && !pixelArt) {
           ctx.fillStyle = 'rgba(255,255,255,0.5)';
           ctx.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 4);
         }
@@ -306,6 +453,17 @@ export function render(state: GameState, now: number): void {
         const drawHandIcon = (held: CarryType | null, edgeX: number) => {
           if (!held) return;
           const midY = sy + TILE / 2;
+          if (pixelArt) {
+            const size = held === 'sword' || held === 'bow' ? TILE : 10;
+            ctx.drawImage(
+              spriteCanvas(display, held as SpriteName),
+              Math.round(edgeX - size / 2),
+              Math.round(midY + 2 - size / 2),
+              size,
+              size,
+            );
+            return;
+          }
           if (held === 'sword' || held === 'bow') {
             const box = Math.round(TILE * 0.5);
             const drawIcon = held === 'sword' ? drawSwordIcon : drawBowIcon;
@@ -344,8 +502,11 @@ export function render(state: GameState, now: number): void {
     layered.push({
       y: tree.py,
       draw: () => {
-        drawTreeCanopy(ctx, TILE, sx, sy - TILE, TREE_CANOPY_COLORS);
-        if (tree.flashUntil && now < tree.flashUntil) {
+        const flashing = now < tree.flashUntil;
+        if (pixelArt)
+          drawSprite(ctx, display, 'palm', sx, sy, { flash: flashing });
+        else drawTreeCanopy(ctx, TILE, sx, sy - TILE, TREE_CANOPY_COLORS);
+        if (flashing && !pixelArt) {
           ctx.fillStyle = 'rgba(255,255,255,0.5)';
           ctx.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 4);
         }
@@ -358,6 +519,9 @@ export function render(state: GameState, now: number): void {
   layered.sort((a, b) => a.y - b.y);
   for (const entry of layered) entry.draw();
 
+  if (display.night && (display.lighting || !pixelArt))
+    drawDarkness(state, camX, camY);
+
   const hovered: Point | null = state.hoveredTile;
   if (
     hovered &&
@@ -369,9 +533,11 @@ export function render(state: GameState, now: number): void {
     const hx = hovered.x * TILE - camX,
       hy = hovered.y * TILE - camY;
     const hoveredType = obstacleAt(state, hovered.x, hovered.y);
-    ctx.strokeStyle = hoveredType
-      ? OBSTACLE_DEFS[hoveredType].colors.primary
-      : '#ffffff';
+    ctx.strokeStyle = pixelArt
+      ? slots[5]
+      : hoveredType
+        ? OBSTACLE_DEFS[hoveredType].colors.primary
+        : '#ffffff';
     ctx.lineWidth = 1;
     ctx.strokeRect(hx + 0.5, hy + 0.5, TILE - 1, TILE - 1);
   }
@@ -389,6 +555,11 @@ export function render(state: GameState, now: number): void {
     ctx.fillStyle = ft.color;
     ctx.font = 'bold 6px monospace';
     ctx.textAlign = 'center';
+    if (pixelArt) {
+      ctx.strokeStyle = slots[0];
+      ctx.lineWidth = 2;
+      ctx.strokeText(ft.text, ft.worldX - camX, ft.worldY - camY - yOff);
+    }
     ctx.fillText(ft.text, ft.worldX - camX, ft.worldY - camY - yOff);
     ctx.globalAlpha = 1;
   }
