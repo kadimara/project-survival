@@ -72,7 +72,7 @@ function* fires(state: GameState): Generator<Point> {
   yield* state.campfires.values();
 }
 
-const WATER_STEP_MS = 250; // how often the ripples move on
+const WATER_STEP_MS = 1000; // how often the ripples move on
 const NIGHT_COLOR = 'rgba(3,4,12,0.95)';
 const LIGHT_STEPS = 4; // brightness steps that the dither mixes
 const lights = new Map<string, HTMLCanvasElement>();
