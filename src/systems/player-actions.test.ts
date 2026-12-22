@@ -19,6 +19,7 @@ import {
   tryPlaceAt,
   tryPlayerStep,
   trySelectPickup,
+  useHeldItem,
 } from './player-actions';
 
 // doPickup's setObstacle call patches the ground atlas, which paints to a
@@ -392,6 +393,51 @@ describe('doPickup', () => {
 
     expect(state.player.heldRight).toBe('dirt');
     expect(state.player.heldLeft).toBe('sword');
+  });
+});
+
+describe('useHeldItem', () => {
+  const eat = (held: 'meat' | 'berry' | 'sword', hp: number) => {
+    const state = createTestGameState();
+    state.player.maxHp = 100;
+    state.player.hp = hp;
+    state.player.heldLeft = held;
+    useHeldItem(state, createTestHudRefs(), 'left');
+    return {
+      hp: state.player.hp,
+      held: state.player.heldLeft,
+      poops: [...state.items.values()].filter((i) => i.type === 'poop').length,
+      text: state.floatingTexts.at(-1)?.text,
+    };
+  };
+
+  it('only heals when less than half of the food is wasted', () => {
+    expect(eat('meat', 20)).toEqual({
+      hp: 70,
+      held: null,
+      poops: 0,
+      text: '+50',
+    });
+    expect(eat('meat', 74.5)).toMatchObject({ hp: 100, poops: 0 });
+    expect(eat('berry', 87)).toMatchObject({ hp: 100, poops: 0 });
+  });
+
+  it('heals and poops when at least half of the food is wasted', () => {
+    expect(eat('meat', 75)).toEqual({
+      hp: 100,
+      held: null,
+      poops: 1,
+      text: '+25 poop',
+    });
+    expect(eat('berry', 87.5)).toMatchObject({ hp: 100, poops: 1 });
+  });
+
+  it('only poops at full hp', () => {
+    expect(eat('meat', 100)).toMatchObject({ hp: 100, poops: 1, text: 'poop' });
+  });
+
+  it('keeps an item that is not food', () => {
+    expect(eat('sword', 50)).toMatchObject({ hp: 50, held: 'sword', poops: 0 });
   });
 });
 

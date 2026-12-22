@@ -341,8 +341,8 @@ export const ITEM_DEFS: Record<
   berry: {
     colors: { primary: '#e0333f', secondary: '#8a1620' },
   },
-  // produced instead of healing when eating any food item while already at
-  // max hp (see useHeldItem in systems/player-actions.ts) — combine with a
+  // dropped when at least half of a food's healing is wasted on (nearly) full
+  // hp (see useHeldItem in systems/player-actions.ts) — combine with a
   // held dirt floor tile to make more soil (see RECIPES in
   // systems/combine.ts). Deliberately close to dirt's brown but darker, so
   // the two still read apart.
@@ -501,8 +501,7 @@ export const CACTUS_FRUIT_HEAL_AMOUNT = 50;
 // hp restored by using (eating) a held berry item — deliberately weaker
 // than MEAT_HEAL_AMOUNT/CACTUS_FRUIT_HEAL_AMOUNT, since berries are the
 // reliable renewable staple (see systems/farming.ts) rather than the best
-// healing option. Eating any food (including berries) while already at max
-// hp produces a poop item instead of healing, see useHeldItem.
+// healing option.
 export const BERRY_HEAL_AMOUNT = 25;
 
 // food items that heal on use/eat, and by how much — shared by
