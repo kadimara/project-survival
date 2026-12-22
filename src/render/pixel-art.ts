@@ -342,10 +342,7 @@ export function drawHeld(
     const y = py - above;
     const hand = HAND[y + 2]?.[px - handX] ?? '.';
     if (hand !== '.') return hand;
-    const item = rows[y + grip[1]]?.[px - itemX] ?? '.';
-    if (item !== '.') return item;
-    if (px < 4 || px >= handX || y < -2 || y > 1) return '.';
-    return y === -2 || y === 1 ? '0' : 's'; // the arm
+    return rows[y + grip[1]]?.[px - itemX] ?? '.';
   };
   const height = above + Math.max(rows.length - grip[1], 2);
   const middle = snap(ctx, sx) + 7;

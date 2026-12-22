@@ -507,7 +507,7 @@ export type SpriteName = keyof typeof SPRITES;
 // smaller, with the pixel the hand closes around
 export const HELD: Record<
   Exclude<CarryType, 'tree' | 'cactus'>,
-  // reach: how far the arm stretches out, to keep the item off the body
+  // reach: how much further out the hand is, to keep the item off the body
   { grip: [number, number]; reach?: number; rows: string[] }
 > = {
   stone: {
