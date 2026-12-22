@@ -1,7 +1,7 @@
 // The main canvas draw loop plus the world-map overview panel. Reads
 // GameState and draws it using the low-level primitives in rendering.ts —
 // no game logic lives here, only presentation.
-import type { CarryType, GameState, Point } from '../types/types';
+import type { CarryType, Dir, GameState, Point } from '../types/types';
 import {
   carryColor,
   carryColors,
@@ -52,6 +52,13 @@ import { DIRT, OASIS } from '../worldgen/worldgen';
 function firePhase(x: number, y: number): number {
   return (x * 12.9898 + y * 78.233) % (Math.PI * 2);
 }
+
+const PLAYER_VIEW: Record<Dir, SpriteName> = {
+  up: 'playerBack',
+  down: 'player',
+  left: 'playerSide', // mirrored by drawActor
+  right: 'playerSide',
+};
 
 // alternates between a fire's two flame pictures
 const flick = (now: number, phase: number) =>
@@ -432,7 +439,7 @@ export function render(state: GameState, now: number): void {
           drawActor(
             ctx,
             display,
-            player.dir === 'up' ? 'playerBack' : 'player',
+            PLAYER_VIEW[player.dir],
             sx,
             sy,
             player.dir,
@@ -465,13 +472,18 @@ export function render(state: GameState, now: number): void {
           const midY = sy + TILE / 2;
           if (pixelArt) {
             const size = held === 'sword' || held === 'bow' ? TILE : 10;
+            ctx.save();
+            ctx.translate(Math.round(edgeX), Math.round(midY + 2 - size / 2));
+            // mirrored in the left hand, so a weapon points away from the body
+            if (edgeX === sx) ctx.scale(-1, 1);
             ctx.drawImage(
               spriteCanvas(display, held as SpriteName),
-              Math.round(edgeX - size / 2),
-              Math.round(midY + 2 - size / 2),
+              -size / 2,
+              0,
               size,
               size,
             );
+            ctx.restore();
             return;
           }
           if (held === 'sword' || held === 'bow') {
