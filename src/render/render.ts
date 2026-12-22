@@ -137,7 +137,8 @@ function drawDarkness(state: GameState, camX: number, camY: number): void {
       top - camY,
     );
   };
-  light(state.player.px, state.player.py, 2.5, 0.35);
+  // a whole number of LIGHT_STEPS, so there are no dither dots on the player
+  light(state.player.px, state.player.py, 2.5, 2 / LIGHT_STEPS);
   for (const { x, y } of state.campfires.values())
     light(x * TILE, y * TILE, 7.5, 1);
   for (const { x, y } of state.furnaces.values())
