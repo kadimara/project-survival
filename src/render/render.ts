@@ -53,7 +53,7 @@ function firePhase(x: number, y: number): number {
   return (x * 12.9898 + y * 78.233) % (Math.PI * 2);
 }
 
-// swaps between a fire sprite and its mirror image, so the flames move
+// alternates between a fire's two flame pictures
 const flick = (now: number, phase: number) =>
   Math.floor(now / 180 + phase) % 2 === 0;
 
@@ -195,7 +195,9 @@ export function render(state: GameState, now: number): void {
       continue;
     const phase = firePhase(furnace.x, furnace.y);
     if (pixelArt)
-      drawSprite(ctx, display, 'furnace', sx, sy, { flip: flick(now, phase) });
+      drawSprite(ctx, display, 'furnace', sx, sy, {
+        flicker: flick(now, phase),
+      });
     else drawFurnaceGlow(ctx, TILE, sx, sy, now, phase);
   }
 
@@ -208,7 +210,9 @@ export function render(state: GameState, now: number): void {
       continue;
     const phase = firePhase(campfire.x, campfire.y);
     if (pixelArt)
-      drawSprite(ctx, display, 'campfire', sx, sy, { flip: flick(now, phase) });
+      drawSprite(ctx, display, 'campfire', sx, sy, {
+        flicker: flick(now, phase),
+      });
     else drawCampfireGlow(ctx, TILE, sx, sy, now, phase);
   }
 

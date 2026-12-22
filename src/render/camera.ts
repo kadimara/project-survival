@@ -24,8 +24,17 @@ export function fitCanvasDisplaySize(state: GameState): void {
   const { canvas } = state.refs;
   const stage = canvas.parentElement?.parentElement;
   if (!stage) return;
-  const side = Math.floor(Math.min(stage.clientWidth, stage.clientHeight));
+  let side = Math.floor(Math.min(stage.clientWidth, stage.clientHeight));
   if (side <= 0) return;
+  // dithered pixel art shows stripes when its pixels end up uneven sizes, so
+  // use a whole number of screen pixels each if that costs little space, and
+  // smooth the picture otherwise
+  const { pixelArt } = state.refs.display;
+  const scale = (side * devicePixelRatio) / canvas.width;
+  const snapped = (Math.floor(scale) * canvas.width) / devicePixelRatio;
+  const snap = pixelArt && snapped >= side * 0.85;
+  if (snap) side = snapped;
+  canvas.style.imageRendering = pixelArt && !snap ? 'auto' : '';
   canvas.style.width = side + 'px';
   canvas.style.height = side + 'px';
 }

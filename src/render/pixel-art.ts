@@ -89,19 +89,24 @@ function bake(
   return canvas;
 }
 
+const FLAMES = ['e', 'f', 'g'];
+
 export function spriteCanvas(
   display: DisplaySettings,
   name: SpriteName,
-  flash = false,
+  { flash = false, flicker = false } = {},
 ): HTMLCanvasElement {
   const rows = SPRITES[name];
-  return bake(
-    display,
-    name + (flash ? ' flash' : ''),
-    rows[0].length,
-    rows.length,
-    (x, y) => (flash && rows[y][x] !== '.' ? '5' : rows[y][x]),
-  );
+  const key = name + (flash ? ' flash' : '') + (flicker ? ' flicker' : '');
+  return bake(display, key, rows[0].length, rows.length, (x, y) => {
+    const slot = rows[y][x];
+    if (flash && slot !== '.') return '5';
+    // mirrors just the flames, so a fire flickers but its stones stay put
+    const mirrored = rows[y][rows[y].length - 1 - x];
+    return flicker && FLAMES.includes(slot) && FLAMES.includes(mirrored)
+      ? mirrored
+      : slot;
+  });
 }
 
 // draws a sprite standing on the tile at (sx,sy): bottom-aligned and
@@ -112,9 +117,9 @@ export function drawSprite(
   name: SpriteName,
   sx: number,
   sy: number,
-  { flip = false, flash = false } = {},
+  { flip = false, flash = false, flicker = false } = {},
 ): void {
-  const img = spriteCanvas(display, name, flash);
+  const img = spriteCanvas(display, name, { flash, flicker });
   const x = Math.round(sx) + (TILE - img.width) / 2;
   const y = Math.round(sy) + TILE - img.height;
   if (!flip) {
@@ -171,41 +176,54 @@ const noise = (x: number, y: number) => {
   return n - Math.floor(n);
 };
 
-// wind ripples: whole numbers of waves per SAND pixels, so it tiles seamlessly
-function sandSlot(px: number, py: number): string {
-  const u = ((px % SAND) / SAND) * Math.PI * 2,
-    v = ((py % SAND) / SAND) * Math.PI * 2;
-  const ripple = Math.sin(
-    v * 13 +
-      2.4 * Math.sin(u * 2 + Math.sin(v)) +
-      1.1 * Math.sin(u * 5 + v * 2),
-  );
-  const patch = Math.sin(u * 2 + v) + Math.sin(v * 3 - u * 2 + 1);
-  if (ripple > 0.965 && patch < 1.1) return '2';
-  if (ripple > 0.2 && (ripple * patch) / 3 > bayer(px, py)) return '2';
-  return '3';
+// a brightness from 0 to 5 as a color slot, with a dither pattern between
+// two neighboring slots
+function shade(level: number, px: number, py: number): number {
+  const low = Math.floor(level);
+  return Math.min(5, low + (level - low > 0.3 + bayer(px, py) * 0.4 ? 1 : 0));
 }
 
-const FIRE_REACH = 3; // tiles around a fire that its light touches
-const GLOW = (FIRE_REACH * 2 + 1) * TILE;
+const turn = (cycles: number, at: number, size: number) =>
+  (cycles * at * Math.PI * 2) / size;
 
-// firelit sand around the fire at tile (x,y), fading out in a dither pattern;
-// transparent wherever the sand stays unlit
+// the sand's brightness: wind ripples with bright crests and dark troughs.
+// Whole numbers of waves per SAND pixels, so the texture tiles seamlessly.
+function sandLevel(px: number, py: number): number {
+  const ripple = Math.sin(
+    turn(17, py, SAND) + Math.sin(turn(2, px, SAND) + turn(1, py, SAND)) * 2.6,
+  );
+  if (ripple > 0.965) return CREST;
+  if (ripple < -0.975) return 2.27;
+  return noise(px, py) > 0.987 ? 2.2 : 2.58;
+}
+
+const sandSlot = (px: number, py: number) =>
+  String(shade(sandLevel(px, py), px, py));
+
+const CREST = 2.89;
+const FIRE_REACH = 5; // tiles around a fire that its light touches
+const GLOW = (FIRE_REACH * 2 + 1) * TILE;
+const FIRE_RADIUS = { campfire: 4.6, furnace: 3.2 }; // in tiles
+
+// firelit sand around the fire at tile (x,y); transparent wherever the light
+// doesn't change the color
 function glowCanvas(
   display: DisplaySettings,
+  type: keyof typeof FIRE_RADIUS,
   x: number,
   y: number,
 ): HTMLCanvasElement {
   const period = SAND / TILE;
   const left = ((x - FIRE_REACH + period) % period) * TILE,
     top = ((y - FIRE_REACH + period) % period) * TILE;
-  return bake(display, `glow ${left},${top}`, GLOW, GLOW, (px, py) => {
-    const light =
-      1 - Math.hypot(px + 0.5 - GLOW / 2, py + 0.5 - GLOW / 2) / (GLOW / 2);
-    const lit = light * 2.2 > bayer(px, py);
-    if (light <= 0 || !lit) return '.';
-    if (sandSlot(left + px, top + py) === '3') return 'l';
-    return light > 0.45 ? 'g' : '3';
+  return bake(display, `${type} glow ${left},${top}`, GLOW, GLOW, (px, py) => {
+    const tiles = Math.hypot(px - GLOW / 2, py - GLOW / 2) / TILE;
+    const light = Math.max(0, 1 - tiles / FIRE_RADIUS[type]);
+    const level = sandLevel(left + px, top + py);
+    if (level === CREST && light > 0.55) return 'g'; // crests catch the light
+    const lit = shade(level * (1 + light * 0.55), px, py);
+    if (lit === shade(level, px, py)) return '.';
+    return lit === 5 ? 'g' : lit === 4 ? 'l' : String(lit);
   });
 }
 
@@ -218,22 +236,20 @@ const UP = 1,
 // distance in px from a tile's outer edge, with corners cut off where two
 // open sides meet: negative is outside the shape, 0 is its outline
 function edgeDistance(px: number, py: number, joins: number): number {
-  const far = TILE - 1;
-  const open: number[] = [];
-  const d = { u: py, d: far - py, l: px, r: far - px };
-  if (!(joins & UP)) open.push(d.u);
-  if (!(joins & DOWN)) open.push(d.d);
-  if (!(joins & LEFT)) open.push(d.l);
-  if (!(joins & RIGHT)) open.push(d.r);
-  const cut = 5;
-  if (!(joins & (UP | LEFT))) open.push(d.u + d.l - cut);
-  if (!(joins & (UP | RIGHT))) open.push(d.u + d.r - cut);
-  if (!(joins & (DOWN | LEFT))) open.push(d.d + d.l - cut);
-  if (!(joins & (DOWN | RIGHT))) open.push(d.d + d.r - cut);
-  return Math.min(TILE, ...open);
+  const up = joins & UP ? TILE : py,
+    down = joins & DOWN ? TILE : TILE - 1 - py,
+    left = joins & LEFT ? TILE : px,
+    right = joins & RIGHT ? TILE : TILE - 1 - px;
+  return Math.min(
+    up,
+    down,
+    left,
+    right,
+    Math.min(up, down) + Math.min(left, right) - 5,
+  );
 }
 
-type Material = 'stone' | 'water' | 'dirt' | 'soil';
+type Material = 'stone' | 'dirt' | 'soil';
 
 function groundTile(
   display: DisplaySettings,
@@ -245,27 +261,63 @@ function groundTile(
   return bake(display, name, TILE, TILE, (px, py) => {
     const edge = edgeDistance(px, py, joins);
     const n = noise(px + variant * 16, py);
-    if (material === 'soil') return py % 5 === 1 ? '2' : n > 0.93 ? '0' : '1';
+    if (material === 'soil') return py % 5 === 0 || n > 0.85 ? '0' : '1';
     if (edge < 0) return '.';
     if (material === 'dirt')
       return Math.min(edge / 5, 0.55) > bayer(px, py) ? '2' : '.';
-    if (material === 'water') {
-      if (edge === 0) return '4';
-      const row = (variant * 5 + 3) % TILE;
-      const start = (variant * 7) % 9;
-      if (edge > 2 && py === row && px >= start && px < start + 6) return '4';
-      if (edge > 2 && py === (row + 8) % TILE && px > start && px < start + 5)
-        return '2';
-      return '1';
-    }
     if (edge === 0) return '0';
     // the front of the rock, seen below its flat top
-    if (!(joins & DOWN) && py > 9)
-      return (px + variant * 3) % 7 === 0 && n > 0.25 ? '0' : '1';
-    if (!(joins & UP) && py < 3 && n < 0.8) return '3';
-    const crack = 8 + Math.round(Math.sin(px * 0.45 + variant * 2) * 3);
-    if (variant < 2 && py === crack && px > 2 && px < 12) return '1';
-    return n > 0.95 ? '1' : '2';
+    if (!(joins & DOWN) && py > 8) return '1';
+    if (!(joins & UP) && py === 2 && px % 4 === 2) return '3';
+    const crack = 8 + Math.round(Math.sin(px * 0.35 + variant * 2) * 2);
+    if (py === crack && noise(px >> 2, variant) > 0.45) return '1';
+    const rough = noise((px >> 1) + variant * 8, py >> 1) > 0.9;
+    return rough && bayer(px, py) < 0.4 ? '1' : '2';
+  });
+}
+
+const WATER = 4; // the water texture repeats every 4 tiles
+
+// a tile of the oasis, including the sand just outside it: `near` lists which
+// of the 3x3 tiles around it are water ('1') or not ('0'). Blending those
+// gives a round shoreline instead of a square one.
+function waterTile(
+  display: DisplaySettings,
+  near: string,
+  x: number,
+  y: number,
+): HTMLCanvasElement {
+  const col = x % WATER,
+    row = y % WATER;
+  // how far inside the water a pixel is: 0.5 is the shoreline
+  const depth = (px: number, py: number) => {
+    const u = (px + 0.5) / TILE - 0.5,
+      v = (py + 0.5) / TILE - 0.5;
+    const nx = u < 0 ? 0 : 2,
+      ny = v < 0 ? 0 : 2;
+    const a = Math.abs(u),
+      b = Math.abs(v);
+    return (
+      Number(near[4]) * (1 - a) * (1 - b) +
+      Number(near[3 + nx]) * a * (1 - b) +
+      Number(near[ny * 3 + 1]) * (1 - a) * b +
+      Number(near[ny * 3 + nx]) * a * b
+    );
+  };
+  return bake(display, `water ${near} ${col},${row}`, TILE, TILE, (px, py) => {
+    const d = depth(px, py);
+    if (d < 0.3) return '.';
+    if (d < 0.5) return '2'; // wet sand
+    if (d < 0.58) return '3';
+    if (d < 0.9 && depth(px, py - 4) < 0.56) return '1'; // shaded far bank
+    const gx = col * TILE + px,
+      gy = row * TILE + py,
+      size = WATER * TILE;
+    const ripple = Math.sin(
+      turn(11, gy, size) + Math.sin(turn(1, gx, size)) * 1.6,
+    );
+    if (ripple > 0.93 && noise(gx >> 3, gy >> 1) > 0.55) return '4';
+    return String(shade(1.66, px, py));
   });
 }
 
@@ -335,7 +387,7 @@ function paintGround(
     const type = at(x, y);
     if (display.lighting && (type === 'campfire' || type === 'furnace'))
       ctx.drawImage(
-        glowCanvas(display, x, y),
+        glowCanvas(display, type, x, y),
         (x - FIRE_REACH) * TILE,
         (y - FIRE_REACH) * TILE,
       );
@@ -343,14 +395,18 @@ function paintGround(
   eachTile(1, (x, y) => {
     if (at(x, y) !== 'stone') return;
     ctx.fillStyle = palette(display)[2];
-    ctx.fillRect(x * TILE + 4, y * TILE + 6, TILE, TILE - 3);
+    ctx.fillRect(x * TILE + 3, y * TILE + 4, TILE, TILE - 1);
   });
 
   eachTile(0, (x, y) => {
     const type = at(x, y);
     const floorType = floor.get(x + ',' + y);
-    if (map[y][x] === OASIS)
-      tile('water', x, y, (nx, ny) => map[ny]?.[nx] === OASIS);
+    let near = '';
+    for (let ny = y - 1; ny <= y + 1; ny++)
+      for (let nx = x - 1; nx <= x + 1; nx++)
+        near += map[ny]?.[nx] === OASIS ? '1' : '0';
+    if (near.includes('1'))
+      ctx.drawImage(waterTile(display, near, x, y), x * TILE, y * TILE);
     if (floorType)
       tile(floorType, x, y, (nx, ny) => floor.get(nx + ',' + ny) === floorType);
     if (!type) return;
