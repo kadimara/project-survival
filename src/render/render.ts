@@ -62,11 +62,11 @@ function* fires(state: GameState): Generator<Point> {
   yield* state.campfires.values();
 }
 
-const NIGHT_COLOR = 'rgba(8,10,28,0.6)';
+const NIGHT_COLOR = 'rgba(3,4,12,0.95)';
 let nightCanvas: HTMLCanvasElement | null = null;
 
-// night: a dark sheet over the view, with holes of light around the player
-// and every fire. Without lighting it's an even, lighter dark.
+// night: almost black, except around fires. The player only gets enough light
+// to see themselves. Without lighting it's an even, much lighter dark.
 function drawDarkness(state: GameState, camX: number, camY: number): void {
   const { canvas, ctx, display } = state.refs;
   if (!display.lighting) {
@@ -86,15 +86,18 @@ function drawDarkness(state: GameState, camX: number, camY: number): void {
     const x = px + TILE / 2 - camX,
       y = py + TILE / 2 - camY;
     // hard steps instead of a smooth fade, to match the blocky pixels
-    for (const step of [1, 0.75, 0.5]) {
+    for (const step of [1, 0.88, 0.76, 0.64, 0.5]) {
       night.fillStyle = `rgba(0,0,0,${strength})`;
       night.beginPath();
       night.arc(x, y, tiles * TILE * step, 0, Math.PI * 2);
       night.fill();
     }
   };
-  light(state.player.px, state.player.py, 4.5, 0.35);
-  for (const fire of fires(state)) light(fire.x * TILE, fire.y * TILE, 6, 0.5);
+  light(state.player.px, state.player.py, 1.3, 0.12);
+  for (const { x, y } of state.campfires.values())
+    light(x * TILE, y * TILE, 5.5, 0.45);
+  for (const { x, y } of state.furnaces.values())
+    light(x * TILE, y * TILE, 4, 0.45);
   ctx.drawImage(nightCanvas, 0, 0);
 }
 
