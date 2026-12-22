@@ -152,7 +152,6 @@ export interface Fire {
   type: 'campfire' | 'furnace';
   x: number;
   y: number;
-  shadow: Shadow | null;
 }
 
 const FIRE_REACH = 7; // tiles around a fire that its light touches
@@ -172,134 +171,15 @@ const LIT = {
     (fireLight(FIRE_RADIUS[type], px, py) - 0.3) * 3 > bayer(px, py),
 };
 
-// what the rocks around a fire keep dark, for each pixel of its GLOW square
-interface Shadow {
-  dark: Uint8Array;
-  mask: HTMLCanvasElement;
-  lights: Map<string, HTMLCanvasElement>; // see withShadow
-}
-const shadows = new Map<string, Shadow>();
-
-// the shadow around a fire on tile (tx,ty); null if there are no rocks near it
-export function fireShadow(
-  obstacles: Map<string, ObstacleType>,
-  tx: number,
-  ty: number,
-): Shadow | null {
-  const tiles = FIRE_REACH * 2 + 1;
-  let rocks = '';
-  for (let y = ty - FIRE_REACH; y <= ty + FIRE_REACH; y++)
-    for (let x = tx - FIRE_REACH; x <= tx + FIRE_REACH; x++)
-      rocks += obstacles.get(x + ',' + y) === 'stone' ? '1' : '0';
-  if (!rocks.includes('1')) return null;
-  const known = shadows.get(rocks);
-  if (known) return known;
-
-  const isRock = (x: number, y: number) =>
-    x >= 0 && x < tiles && rocks[y * tiles + x] === '1';
-  // which pixels are rock, without the corners that rocks have cut off
-  const solid = new Uint8Array(GLOW * GLOW);
-  for (let y = 0; y < GLOW; y++)
-    for (let x = 0; x < GLOW; x++) {
-      const cx = Math.floor(x / TILE),
-        cy = Math.floor(y / TILE);
-      if (!isRock(cx, cy)) continue;
-      const joins =
-        (isRock(cx, cy - 1) ? UP : 0) |
-        (isRock(cx, cy + 1) ? DOWN : 0) |
-        (isRock(cx - 1, cy) ? LEFT : 0) |
-        (isRock(cx + 1, cy) ? RIGHT : 0);
-      if (edgeDistance(x % TILE, y % TILE, joins) >= 0) solid[y * GLOW + x] = 1;
-    }
-
-  const c = GLOW / 2;
-  const RAYS = 1440;
-  const angle = (x: number, y: number) =>
-    Math.round((Math.atan2(y, x) / Math.PI / 2 + 1) * RAYS) % RAYS;
-  // a fire is a few pixels wide, which softens the edges of its shadows, so
-  // the light comes from four points; `free` is how far each ray gets
-  const sources = [
-    [-5, 0],
-    [5, 0],
-    [0, -5],
-    [0, 5],
-  ].map(([dx, dy]) => {
-    const free = new Float32Array(RAYS).fill(Infinity);
-    for (let ray = 0; ray < RAYS; ray++) {
-      const stepX = Math.cos((ray / RAYS) * Math.PI * 2),
-        stepY = Math.sin((ray / RAYS) * Math.PI * 2);
-      for (let far = 0; far < c - 5; far++) {
-        const x = Math.floor(c + dx + stepX * far),
-          y = Math.floor(c + dy + stepY * far);
-        if (!solid[y * GLOW + x]) continue;
-        free[ray] = far;
-        break;
-      }
-    }
-    return { x: c + dx, y: c + dy, free };
-  });
-  const mask = document.createElement('canvas');
-  mask.width = mask.height = GLOW;
-  const ctx = mask.getContext('2d')!;
-  const image = ctx.createImageData(GLOW, GLOW);
-  const dark = new Uint8Array(GLOW * GLOW);
-  for (let y = 0; y < GLOW; y++)
-    for (let x = 0; x < GLOW; x++) {
-      // a rock is lit as a whole if its nearest point is, or the rock next to
-      // it would cast a dark slit on it
-      const onRock = solid[y * GLOW + x];
-      const nearest = (v: number) => {
-        const start = v - (v % TILE);
-        return Math.max(start, Math.min(start + TILE, c));
-      };
-      const px = onRock ? nearest(x) : x + 0.5,
-        py = onRock ? nearest(y) : y + 0.5;
-      let share = 0;
-      for (const { x: fromX, y: fromY, free } of sources) {
-        const far = Math.hypot(px - fromX, py - fromY);
-        if (far > free[angle(px - fromX, py - fromY)] + (onRock ? 6 : 0))
-          share += 0.25;
-      }
-      if (share <= bayer(x, y)) continue;
-      dark[y * GLOW + x] = 1;
-      image.data[(y * GLOW + x) * 4 + 3] = 255;
-    }
-  ctx.putImageData(image, 0, 0);
-  const shadow = { dark, mask, lights: new Map() };
-  if (shadows.size > 40) shadows.clear(); // moving rocks keeps making new ones
-  shadows.set(rocks, shadow);
-  return shadow;
-}
-
-// a fire's light, a square centered on the fire, with the shadow cut out
-export function withShadow(
-  shadow: Shadow | null,
-  name: string,
-  light: HTMLCanvasElement,
-  strength = 1,
-): HTMLCanvasElement {
-  if (!shadow) return light;
-  let canvas = shadow.lights.get(name);
-  if (canvas) return canvas;
-  canvas = document.createElement('canvas');
-  canvas.width = canvas.height = light.width;
-  const ctx = canvas.getContext('2d')!;
-  ctx.drawImage(light, 0, 0);
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.globalAlpha = strength;
-  const offset = (light.width - GLOW) / 2;
-  ctx.drawImage(shadow.mask, offset, offset);
-  shadow.lights.set(name, canvas);
-  return canvas;
-}
-
 // whether the middle of the tile at (x,y) lies on sand in its day color
 export const onLitSand = (fires: Fire[], x: number, y: number) =>
-  fires.some(({ type, x: fx, y: fy, shadow }) => {
-    const px = Math.round(x - fx) + GLOW / 2,
-      py = Math.round(y - fy) + GLOW / 2;
-    return LIT.sand(type, px, py) && !shadow?.dark[py * GLOW + px];
-  });
+  fires.some(({ type, x: fx, y: fy }) =>
+    LIT.sand(
+      type,
+      Math.round(x - fx) + GLOW / 2,
+      Math.round(y - fy) + GLOW / 2,
+    ),
+  );
 
 let litCanvas: HTMLCanvasElement | null = null;
 
@@ -334,9 +214,8 @@ function paint(
   if (!display.night || !display.lighting) return;
 
   const near = fires
-    .map(({ type, x: fx, y: fy, shadow }) => ({
+    .map(({ type, x: fx, y: fy }) => ({
       type,
-      shadow,
       left: Math.round(fx) - FIRE_REACH * TILE - x,
       top: Math.round(fy) - FIRE_REACH * TILE - y,
     }))
@@ -355,14 +234,10 @@ function paint(
   litCanvas.width = width;
   litCanvas.height = height;
   const lit = litCanvas.getContext('2d')!;
-  for (const { type, shadow, left, top } of near)
+  for (const { type, left, top } of near)
     lit.drawImage(
-      withShadow(
-        shadow,
-        `${type} light on ${surface}`,
-        bake(bright, `${type} light on ${surface}`, GLOW, GLOW, (px, py) =>
-          LIT[surface](type, px, py) ? '0' : '.',
-        ),
+      bake(bright, `${type} light on ${surface}`, GLOW, GLOW, (px, py) =>
+        LIT[surface](type, px, py) ? '0' : '.',
       ),
       left,
       top,
@@ -695,38 +570,24 @@ function paintGround(
   eachTile(FIRE_REACH, (x, y) => {
     const type = at(x, y);
     if (type !== 'campfire' && type !== 'furnace') return;
-    const shadow =
-      display.night && display.lighting ? fireShadow(obstacles, x, y) : null;
-    fires.push({ type, x: x * TILE, y: y * TILE, shadow });
+    fires.push({ type, x: x * TILE, y: y * TILE });
   });
   if (display.night && display.lighting) {
     // all the reddish glow first, so it can't cover another fire's bright sand
-    for (const { type, x, y, shadow } of fires)
+    for (const { type, x, y } of fires)
       ctx.drawImage(
-        withShadow(
-          shadow,
-          `${type} glow`,
-          bake(display, `${type} glow`, GLOW, GLOW, (px, py) =>
-            fireLight(FIRE_RADIUS[type], px, py) * 2 > bayer(px, py)
-              ? 'f'
-              : '.',
-          ),
+        bake(display, `${type} glow`, GLOW, GLOW, (px, py) =>
+          fireLight(FIRE_RADIUS[type], px, py) * 2 > bayer(px, py) ? 'f' : '.',
         ),
         x - FIRE_REACH * TILE,
         y - FIRE_REACH * TILE,
       );
-    for (const { type, x, y, shadow } of fires) {
-      const period = SAND / TILE;
+    for (const { type, x, y } of fires)
       ctx.drawImage(
-        withShadow(
-          shadow,
-          `${type} sand ${(x / TILE) % period},${(y / TILE) % period}`,
-          litSand(display, type, x / TILE, y / TILE),
-        ),
+        litSand(display, type, x / TILE, y / TILE),
         x - FIRE_REACH * TILE,
         y - FIRE_REACH * TILE,
       );
-    }
   }
   eachTile(1, (x, y) => {
     if (at(x, y) !== 'stone') return;

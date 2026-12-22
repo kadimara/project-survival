@@ -43,9 +43,7 @@ import {
   drawHeld,
   drawSprite,
   itemMapSlot,
-  fireShadow,
   onLitSand,
-  withShadow,
   palette,
   type Fire,
 } from './pixel-art';
@@ -75,7 +73,6 @@ function* fires(state: GameState): Generator<Point> {
 }
 
 const NIGHT_COLOR = 'rgba(3,4,12,0.95)';
-const SHADOW_DARKNESS = 0.75; // how much firelight a rock's shadow takes away
 const LIGHT_STEPS = 4; // brightness steps that the dither mixes
 const lights = new Map<string, HTMLCanvasElement>();
 
@@ -115,12 +112,7 @@ let nightCanvas: HTMLCanvasElement | null = null;
 
 // night: almost black, except around fires. The player only gets enough light
 // to see the tiles next to them. Without lighting it's an even, much lighter dark.
-function drawDarkness(
-  state: GameState,
-  camX: number,
-  camY: number,
-  fires: Fire[],
-): void {
+function drawDarkness(state: GameState, camX: number, camY: number): void {
   const { canvas, ctx, display } = state.refs;
   if (!display.lighting) {
     ctx.fillStyle = 'rgba(8,10,28,0.45)';
@@ -135,31 +127,22 @@ function drawDarkness(
   night.fillStyle = NIGHT_COLOR;
   night.fillRect(0, 0, canvas.width, canvas.height);
   night.globalCompositeOperation = 'destination-out';
-  const light = (
-    px: number,
-    py: number,
-    tiles: number,
-    strength: number,
-    shadow: Fire['shadow'] = null,
-  ) => {
+  const light = (px: number, py: number, tiles: number, strength: number) => {
     const radius = tiles * TILE;
     const left = Math.round(px + TILE / 2 - radius),
       top = Math.round(py + TILE / 2 - radius);
     night.drawImage(
-      withShadow(
-        shadow,
-        `light ${tiles}`,
-        lightCanvas(radius, strength, left, top),
-        SHADOW_DARKNESS,
-      ),
+      lightCanvas(radius, strength, left, top),
       left - camX,
       top - camY,
     );
   };
   // a whole number of LIGHT_STEPS, so there are no dither dots on the player
   light(state.player.px, state.player.py, 2.5, 2 / LIGHT_STEPS);
-  for (const { type, x, y, shadow } of fires)
-    light(x + camX, y + camY, type === 'campfire' ? 7.5 : 5.5, 1, shadow);
+  for (const { x, y } of state.campfires.values())
+    light(x * TILE, y * TILE, 7.5, 1);
+  for (const { x, y } of state.furnaces.values())
+    light(x * TILE, y * TILE, 5.5, 1);
   ctx.drawImage(nightCanvas, 0, 0);
 }
 
@@ -238,24 +221,12 @@ export function render(state: GameState, now: number): void {
     canvas.height,
   );
 
-  // the fires whose light can reach the screen. Near these, the pixel art shows
-  // things in their firelit colors at night
+  // near these, the pixel art shows things in their day colors at night
   const lit: Fire[] = [];
-  const addFire = (type: Fire['type'], { x, y }: Point) => {
-    const sx = x * TILE - camX,
-      sy = y * TILE - camY,
-      reach = 8 * TILE;
-    if (sx < -reach || sx > canvas.width + reach) return;
-    if (sy < -reach || sy > canvas.height + reach) return;
-    const shadow =
-      display.night && display.lighting
-        ? fireShadow(state.obstacles, x, y)
-        : null;
-    lit.push({ type, x: sx, y: sy, shadow });
-  };
-  for (const furnace of state.furnaces.values()) addFire('furnace', furnace);
-  for (const campfire of state.campfires.values())
-    addFire('campfire', campfire);
+  for (const { x, y } of state.furnaces.values())
+    lit.push({ type: 'furnace', x: x * TILE - camX, y: y * TILE - camY });
+  for (const { x, y } of state.campfires.values())
+    lit.push({ type: 'campfire', x: x * TILE - camX, y: y * TILE - camY });
 
   // the pixel art bakes firelight into the ground itself (see pixel-art.ts)
   if (display.lighting && !pixelArt)
@@ -618,7 +589,7 @@ export function render(state: GameState, now: number): void {
   for (const entry of layered) entry.draw();
 
   if (display.night && (display.lighting || !pixelArt))
-    drawDarkness(state, camX, camY, lit);
+    drawDarkness(state, camX, camY);
 
   const hovered: Point | null = state.hoveredTile;
   if (
