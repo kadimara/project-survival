@@ -457,6 +457,15 @@ function groundTile(
 }
 
 const WATER = 4; // the water texture repeats every 4 tiles
+const WATER_FRAMES = 24;
+const OPEN_WATER = '111111111';
+
+// how many of a ripple's 8 pixels are gone in a frame. Ripples stay in place
+// and take turns to shrink a little and grow back, so most of them are still
+const rippleGap = (cx: number, cy: number, frame: number) => {
+  const at = (frame + Math.floor(noise(cy, cx) * WATER_FRAMES)) % WATER_FRAMES;
+  return Math.max(0, 4 - Math.abs(at - 4));
+};
 
 // a tile of the oasis, including the sand just outside it: `near` lists which
 // of the 3x3 tiles around it are water ('1') or not ('0'). Blending those
@@ -466,6 +475,7 @@ function waterTile(
   near: string,
   x: number,
   y: number,
+  frame?: number, // none: all ripples at full length
 ): HTMLCanvasElement {
   const col = x % WATER,
     row = y % WATER;
@@ -484,7 +494,8 @@ function waterTile(
       Number(near[ny * 3 + nx]) * a * b
     );
   };
-  return bake(display, `water ${near} ${col},${row}`, TILE, TILE, (px, py) => {
+  const name = `water ${near} ${col},${row} ${frame}`;
+  return bake(display, name, TILE, TILE, (px, py) => {
     const d = depth(px, py);
     if (d < 0.3) return '.';
     if (d < 0.5) return 'S'; // wet sand
@@ -496,9 +507,42 @@ function waterTile(
     const ripple = Math.sin(
       turn(11, gy, size) + Math.sin(turn(1, gx, size)) * 1.6,
     );
-    if (ripple > 0.93 && noise(gx >> 3, gy >> 1) > 0.55) return '5';
+    const cx = gx >> 3,
+      cy = gy >> 1;
+    if (ripple > 0.93 && noise(cx, cy) > 0.55) {
+      const gap = frame === undefined ? 0 : rippleGap(cx, cy, frame);
+      if (gx % 8 >= gap) return '5';
+    }
     return shade(1.66, px, py) === 1 ? 'B' : 'b';
   });
+}
+
+// open water with moving ripples, drawn per frame over the still water in the
+// ground. The shore stays still. Returns whether it drew anything.
+export function drawWater(
+  ctx: CanvasRenderingContext2D,
+  display: DisplaySettings,
+  map: number[][],
+  x: number,
+  y: number,
+  sx: number,
+  sy: number,
+  step: number,
+  fires: Fire[],
+): boolean {
+  for (let ny = y - 1; ny <= y + 1; ny++)
+    for (let nx = x - 1; nx <= x + 1; nx++)
+      if (map[ny]?.[nx] !== OASIS) return false;
+  const frame = step % WATER_FRAMES;
+  paint(
+    ctx,
+    display,
+    (d) => waterTile(d, OPEN_WATER, x, y, frame),
+    sx,
+    sy,
+    fires,
+  );
+  return true;
 }
 
 // paints the ground for tiles (x0,y0)..(x1,y1); fires, the player and

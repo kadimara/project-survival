@@ -22,7 +22,7 @@ import {
   WORLD_TILE,
 } from '../constants';
 import { getClampedCamX, getClampedCamY } from './camera';
-import { getHeld, obstacleAt } from '../state/state';
+import { floorAt, getHeld, obstacleAt } from '../state/state';
 import {
   COLORS,
   drawBowIcon,
@@ -42,6 +42,7 @@ import {
   drawActor,
   drawHeld,
   drawSprite,
+  drawWater,
   itemMapSlot,
   onLitSand,
   palette,
@@ -72,6 +73,7 @@ function* fires(state: GameState): Generator<Point> {
   yield* state.campfires.values();
 }
 
+const WATER_STEP_MS = 600; // how often a shrinking ripple loses a pixel
 const NIGHT_COLOR = 'rgba(3,4,12,0.95)';
 const LIGHT_STEPS = 4; // brightness steps that the dither mixes
 const lights = new Map<string, HTMLCanvasElement>();
@@ -227,6 +229,37 @@ export function render(state: GameState, now: number): void {
     lit.push({ type: 'furnace', x: x * TILE - camX, y: y * TILE - camY });
   for (const { x, y } of state.campfires.values())
     lit.push({ type: 'campfire', x: x * TILE - camX, y: y * TILE - camY });
+
+  // barely moving water; anything standing in it but reeds hides it anyway
+  const step = Math.floor(now / WATER_STEP_MS);
+  for (let y = Math.floor(camY / TILE); y * TILE < camY + canvas.height; y++)
+    for (let x = Math.floor(camX / TILE); x * TILE < camX + canvas.width; x++) {
+      if (state.map[y]?.[x] !== OASIS || floorAt(state, x, y)) continue;
+      const obstacle = obstacleAt(state, x, y);
+      if (obstacle && obstacle !== 'reed') continue;
+      const sx = x * TILE - camX,
+        sy = y * TILE - camY;
+      if (pixelArt) {
+        const drawn = drawWater(
+          ctx,
+          display,
+          state.map,
+          x,
+          y,
+          sx,
+          sy,
+          step,
+          lit,
+        );
+        if (drawn && obstacle) drawSprite(ctx, display, 'reed', sx, sy, lit);
+      } else if (!obstacle && (x + y * 2) % 3 === 0) {
+        // one still line on every third tile, slowly fading in and out
+        const spot = x * 7 + y * 5;
+        const alpha = 0.15 + 0.12 * Math.sin(now / 2000 + spot);
+        ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+        ctx.fillRect(sx + (spot % 10), sy + (spot % 13) + 1, 6, 1);
+      }
+    }
 
   // the pixel art bakes firelight into the ground itself (see pixel-art.ts)
   if (display.lighting && !pixelArt)
