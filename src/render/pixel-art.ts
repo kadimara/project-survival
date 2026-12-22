@@ -97,6 +97,13 @@ export const MAP_SLOTS: Record<ObstacleType | FloorType, string> = {
 };
 export const itemMapSlot = (type: ItemType) => (type === 'ore' ? '5' : 'f');
 
+// rounds an art pixel position to whole pixels of the canvas, which has
+// several per art pixel on screen (see fitCanvasDisplaySize in camera.ts)
+export const snap = (ctx: CanvasRenderingContext2D, at: number) => {
+  const scale = ctx.getTransform().a;
+  return Math.round(at * scale) / scale;
+};
+
 const cache = new Map<string, HTMLCanvasElement>();
 
 // paints a canvas once per palette from a "which slot goes at (x,y)" function
@@ -216,8 +223,8 @@ function paint(
   const near = fires
     .map(({ type, x: fx, y: fy }) => ({
       type,
-      left: Math.round(fx) - FIRE_REACH * TILE - x,
-      top: Math.round(fy) - FIRE_REACH * TILE - y,
+      left: Math.round(fx - x) - FIRE_REACH * TILE,
+      top: Math.round(fy - y) - FIRE_REACH * TILE,
     }))
     .filter(
       ({ left, top }) =>
@@ -263,8 +270,8 @@ export function drawSprite(
     ctx,
     display,
     (d) => spriteCanvas(d, name, { flash, flicker }),
-    Math.round(sx) + (TILE - rows[0].length) / 2,
-    Math.round(sy) + TILE - rows.length,
+    snap(ctx, sx) + (TILE - rows[0].length) / 2,
+    snap(ctx, sy) + TILE - rows.length,
     fires,
     flip,
   );
@@ -284,8 +291,8 @@ export function drawShadow(
       bake(d, 'shadow', 15, 3, (px, py) =>
         py > 0 || (px > 0 && px < 13) ? 'S' : '.',
       ),
-    Math.round(sx) + 2,
-    Math.round(sy) + 13,
+    snap(ctx, sx) + 2,
+    snap(ctx, sy) + 13,
     fires,
     false,
     'sand',
@@ -341,13 +348,13 @@ export function drawHeld(
     return y === -2 || y === 1 ? '0' : 's'; // the arm
   };
   const height = above + Math.max(rows.length - grip[1], 2);
-  const middle = Math.round(sx) + 7;
+  const middle = snap(ctx, sx) + 7;
   paint(
     ctx,
     display,
     (d) => bake(d, 'held ' + type, width, height, slotAt),
     side === 'left' ? middle - width : middle,
-    Math.round(sy) + 10 - above,
+    snap(ctx, sy) + 10 - above,
     fires,
     side === 'left',
   );

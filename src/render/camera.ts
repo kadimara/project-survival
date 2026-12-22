@@ -8,6 +8,7 @@ import {
   TILE,
   ZOOM_LEVELS,
 } from '../constants';
+import { snap } from './pixel-art';
 
 export function applyZoom(state: GameState, index: number): void {
   state.zoomIndex = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, index));
@@ -41,30 +42,28 @@ export function fitCanvasDisplaySize(state: GameState): void {
   if (side <= 0) return;
   const scale = pixelScale(state.zoomIndex, side);
   const size = Math.floor(side / scale);
-  if (canvas.width !== size || canvas.height !== size) {
-    canvas.width = canvas.height = size;
-    ctx.imageSmoothingEnabled = false; // resizing resets it
-  }
+  // drawn in screen pixels, so that things can move by less than an art pixel
+  const res = Math.max(1, scale);
+  if (canvas.width !== size * res) canvas.width = canvas.height = size * res;
+  ctx.setTransform(res, 0, 0, res, 0, 0); // everything draws in art pixels
+  ctx.imageSmoothingEnabled = false; // resizing resets it
   state.VP_W = state.VP_H = size / TILE;
   canvas.style.imageRendering = scale < 1 ? 'auto' : '';
   canvas.style.width = canvas.style.height =
     (size * scale) / devicePixelRatio + 'px';
 }
 
-// whole pixels, so sprites and the ground move in step
-export function getClampedCamX(state: GameState): number {
-  const camX = state.player.px + TILE / 2 - (state.VP_W * TILE) / 2;
-  return Math.round(
-    Math.max(0, Math.min(MAP_W * TILE - state.VP_W * TILE, camX)),
-  );
+// whole screen pixels, so sprites and the ground move in step. The player is
+// snapped first, or they'd jitter against the view that follows them.
+function clampedCam(state: GameState, at: number, view: number, map: number) {
+  const { ctx } = state.refs;
+  const cam = snap(ctx, snap(ctx, at) + (TILE - view * TILE) / 2);
+  return Math.max(0, Math.min(snap(ctx, (map - view) * TILE), cam));
 }
-
-export function getClampedCamY(state: GameState): number {
-  const camY = state.player.py + TILE / 2 - (state.VP_H * TILE) / 2;
-  return Math.round(
-    Math.max(0, Math.min(MAP_H * TILE - state.VP_H * TILE, camY)),
-  );
-}
+export const getClampedCamX = (state: GameState) =>
+  clampedCam(state, state.player.px, state.VP_W, MAP_W);
+export const getClampedCamY = (state: GameState) =>
+  clampedCam(state, state.player.py, state.VP_H, MAP_H);
 
 export function screenToTile(
   state: GameState,
@@ -73,8 +72,8 @@ export function screenToTile(
 ): Point {
   const { canvas } = state.refs;
   const rect = canvas.getBoundingClientRect();
-  const scaleX = canvas.width / rect.width,
-    scaleY = canvas.height / rect.height;
+  const scaleX = (state.VP_W * TILE) / rect.width,
+    scaleY = (state.VP_H * TILE) / rect.height;
   const canvasX = (clientX - rect.left) * scaleX,
     canvasY = (clientY - rect.top) * scaleY;
   const camX = getClampedCamX(state),

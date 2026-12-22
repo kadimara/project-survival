@@ -521,6 +521,11 @@ export function initColonyGame(): void {
     for (let i = 0; i < ticksDue; i++) simulateTick(now);
 
     const { player } = state;
+    // a tick is due a little before the frame that runs it. Steps start at the
+    // tick itself, or each one would end late and jerk into the next.
+    const tickTime = now - clock.accumulator;
+    for (const actor of [player, ...state.enemies])
+      actor.moveStart = Math.min(actor.moveStart, tickTime);
     if (player.moving) updateActorAnimation(player, now);
     for (const enemy of state.enemies)
       if (enemy.moving) updateActorAnimation(enemy, now);

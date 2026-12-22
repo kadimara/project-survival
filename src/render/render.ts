@@ -46,6 +46,7 @@ import {
   itemMapSlot,
   onLitSand,
   palette,
+  snap,
   type Fire,
 } from './pixel-art';
 import type { SpriteName } from './sprites';
@@ -119,19 +120,24 @@ let nightCanvas: HTMLCanvasElement | null = null;
 // night: almost black, except around fires. The player only gets enough light
 // to see the tiles next to them. Without lighting it's an even, much lighter dark.
 function drawDarkness(state: GameState, camX: number, camY: number): void {
-  const { canvas, ctx, display } = state.refs;
+  const { ctx, display } = state.refs;
+  const viewW = state.VP_W * TILE,
+    viewH = state.VP_H * TILE;
   if (!display.lighting) {
     ctx.fillStyle = 'rgba(8,10,28,0.45)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, viewW, viewH);
     return;
   }
   nightCanvas ??= document.createElement('canvas');
   // setting the size also clears it
-  nightCanvas.width = canvas.width;
-  nightCanvas.height = canvas.height;
+  // in whole art pixels, so its dots stay the size of the art's
+  nightCanvas.width = viewW + 1;
+  nightCanvas.height = viewH + 1;
+  const nightX = Math.floor(camX),
+    nightY = Math.floor(camY);
   const night = nightCanvas.getContext('2d')!;
   night.fillStyle = NIGHT_COLOR;
-  night.fillRect(0, 0, canvas.width, canvas.height);
+  night.fillRect(0, 0, viewW + 1, viewH + 1);
   night.globalCompositeOperation = 'destination-out';
   const light = (px: number, py: number, tiles: number, strength: number) => {
     const radius = tiles * TILE;
@@ -139,8 +145,8 @@ function drawDarkness(state: GameState, camX: number, camY: number): void {
       top = Math.round(py + TILE / 2 - radius);
     night.drawImage(
       lightCanvas(radius, strength, left, top),
-      left - camX,
-      top - camY,
+      left - nightX,
+      top - nightY,
     );
   };
   // a whole number of LIGHT_STEPS, so there are no dither dots on the player
@@ -149,7 +155,7 @@ function drawDarkness(state: GameState, camX: number, camY: number): void {
     light(x * TILE, y * TILE, 7.5, 1);
   for (const { x, y } of state.furnaces.values())
     light(x * TILE, y * TILE, 5.5, 1);
-  ctx.drawImage(nightCanvas, 0, 0);
+  ctx.drawImage(nightCanvas, nightX - camX, nightY - camY);
 }
 
 export function renderWorldMap(state: GameState): void {
@@ -209,7 +215,9 @@ export function renderWorldMap(state: GameState): void {
 }
 
 export function render(state: GameState, now: number): void {
-  const { canvas, ctx, display } = state.refs;
+  const { ctx, display } = state.refs;
+  const viewW = state.VP_W * TILE,
+    viewH = state.VP_H * TILE;
   const { pixelArt } = display;
   const slots = palette(display);
   const { player } = state;
@@ -219,12 +227,12 @@ export function render(state: GameState, now: number): void {
     state.refs.groundAtlas,
     camX,
     camY,
-    canvas.width,
-    canvas.height,
+    viewW,
+    viewH,
     0,
     0,
-    canvas.width,
-    canvas.height,
+    viewW,
+    viewH,
   );
 
   // near these, the pixel art shows things in their day colors at night
@@ -236,8 +244,8 @@ export function render(state: GameState, now: number): void {
 
   // barely moving water; anything standing in it but reeds hides it anyway
   const step = Math.floor(now / WATER_STEP_MS);
-  for (let y = Math.floor(camY / TILE); y * TILE < camY + canvas.height; y++)
-    for (let x = Math.floor(camX / TILE); x * TILE < camX + canvas.width; x++) {
+  for (let y = Math.floor(camY / TILE); y * TILE < camY + viewH; y++)
+    for (let x = Math.floor(camX / TILE); x * TILE < camX + viewW; x++) {
       if (state.map[y]?.[x] !== OASIS || floorAt(state, x, y)) continue;
       const obstacle = obstacleAt(state, x, y);
       if (obstacle && obstacle !== 'reed') continue;
@@ -283,8 +291,7 @@ export function render(state: GameState, now: number): void {
   for (const furnace of state.furnaces.values()) {
     const sx = furnace.x * TILE - camX,
       sy = furnace.y * TILE - camY;
-    if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
-      continue;
+    if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
     const phase = firePhase(furnace.x, furnace.y);
     if (pixelArt)
       drawSprite(ctx, display, 'furnace', sx, sy, lit, {
@@ -298,8 +305,7 @@ export function render(state: GameState, now: number): void {
   for (const campfire of state.campfires.values()) {
     const sx = campfire.x * TILE - camX,
       sy = campfire.y * TILE - camY;
-    if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
-      continue;
+    if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
     const phase = firePhase(campfire.x, campfire.y);
     if (pixelArt)
       drawSprite(ctx, display, 'campfire', sx, sy, lit, {
@@ -315,8 +321,7 @@ export function render(state: GameState, now: number): void {
   for (const cactus of state.cacti.values()) {
     const sx = cactus.px - camX,
       sy = cactus.py - camY;
-    if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
-      continue;
+    if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
     if (cactus.flashUntil && now < cactus.flashUntil) {
       if (pixelArt)
         drawSprite(ctx, display, 'cactus', sx, sy, lit, { flash: true });
@@ -347,8 +352,7 @@ export function render(state: GameState, now: number): void {
     }
     const sx = fp.x * TILE - camX,
       sy = fp.y * TILE - camY;
-    if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
-      continue;
+    if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
     const alpha = 1 - age / fadeMs;
     if (pixelArt) {
       ctx.globalAlpha = alpha;
@@ -385,8 +389,7 @@ export function render(state: GameState, now: number): void {
   for (const smelter of state.smelters.values()) {
     const sx = smelter.x * TILE - camX,
       sy = smelter.y * TILE - camY;
-    if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
-      continue;
+    if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
     // lifted, so the fire underneath stays visible
     if (pixelArt) drawSprite(ctx, display, smelter.item, sx, sy - 7, lit);
     else
@@ -406,8 +409,7 @@ export function render(state: GameState, now: number): void {
   for (const campfireJob of state.campfireJobs.values()) {
     const sx = campfireJob.x * TILE - camX,
       sy = campfireJob.y * TILE - camY;
-    if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
-      continue;
+    if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
     if (pixelArt)
       drawSprite(ctx, display, campfireJob.item as SpriteName, sx, sy - 7, lit);
     else
@@ -424,8 +426,7 @@ export function render(state: GameState, now: number): void {
   for (const item of state.items.values()) {
     const sx = item.x * TILE - camX,
       sy = item.y * TILE - camY;
-    if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
-      continue;
+    if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
     if (pixelArt) drawSprite(ctx, display, item.type, sx, sy, lit);
     else
       drawItemIcon(ctx, TILE, sx, sy, item.type, ITEM_DEFS[item.type].colors);
@@ -443,8 +444,7 @@ export function render(state: GameState, now: number): void {
       wy = p.fromPy + (p.toPy - p.fromPy) * frac;
     const sx = wx - camX,
       sy = wy - camY;
-    if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
-      continue;
+    if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
     drawProjectile(
       ctx,
       sx,
@@ -467,10 +467,9 @@ export function render(state: GameState, now: number): void {
   };
 
   for (const enemy of state.enemies) {
-    const sx = enemy.px - camX,
-      sy = enemy.py - camY;
-    if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
-      continue;
+    const sx = snap(ctx, enemy.px) - camX,
+      sy = snap(ctx, enemy.py) - camY;
+    if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
     const wet = inWater(enemy);
     layered.push({
       y: enemy.py,
@@ -521,8 +520,8 @@ export function render(state: GameState, now: number): void {
   }
 
   {
-    const sx = player.px - camX,
-      sy = player.py - camY;
+    const sx = snap(ctx, player.px) - camX,
+      sy = snap(ctx, player.py) - camY;
     const wet = inWater(player);
     layered.push({
       y: player.py,
@@ -609,12 +608,7 @@ export function render(state: GameState, now: number): void {
       sy = tree.py - camY;
     // culled against the canopy's own screen rect (one tile north of the
     // trunk), since that extends furthest of anything drawn for a tree
-    if (
-      sx < -TILE ||
-      sy - TILE < -TILE ||
-      sx > canvas.width ||
-      sy - TILE > canvas.height
-    )
+    if (sx < -TILE || sy - TILE < -TILE || sx > viewW || sy - TILE > viewH)
       continue;
     layered.push({
       y: tree.py,
@@ -639,8 +633,8 @@ export function render(state: GameState, now: number): void {
       draw();
       continue;
     }
-    const x = Math.round(wading.x),
-      waterY = Math.round(wading.y) + WATERLINE;
+    const x = wading.x,
+      waterY = wading.y + WATERLINE;
     ctx.save();
     ctx.beginPath();
     ctx.rect(x - TILE, waterY - TILE * 3, TILE * 3, TILE * 3);
@@ -697,15 +691,15 @@ export function render(state: GameState, now: number): void {
   }
 
   const grad = ctx.createRadialGradient(
-    canvas.width / 2,
-    canvas.height / 2,
-    canvas.height / 2.2,
-    canvas.width / 2,
-    canvas.height / 2,
-    canvas.height / 1.1,
+    viewW / 2,
+    viewH / 2,
+    viewH / 2.2,
+    viewW / 2,
+    viewH / 2,
+    viewH / 1.1,
   );
   grad.addColorStop(0, 'rgba(0,0,0,0)');
   grad.addColorStop(1, 'rgba(0,0,0,0.35)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, viewW, viewH);
 }
