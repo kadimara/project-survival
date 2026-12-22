@@ -8,6 +8,8 @@ import {
   BERRY_BUSH_GROW_TICKS,
   ENEMY_DEFS,
   FOOD_HEAL_AMOUNTS,
+  STEAL_COOLDOWN_TICKS,
+  TICK_MS,
 } from '../constants';
 import { walkable } from '../state/state';
 import { updateEnemy } from './ai';
@@ -238,6 +240,34 @@ describe('updateEnemy: jerboa flee/forage', () => {
     expect(state.berryBushes.get('105,100')!.readyAt).toBe(
       state.tick + BERRY_BUSH_GROW_TICKS,
     );
+  });
+
+  it('leaves food alone for a minute after stealing some', () => {
+    const state = createTestGameState();
+    const jerboa = createTestEnemy(100, 100, { nextWanderAt: Infinity });
+    const berryUnderIt = () =>
+      state.items.set('100,100', { x: 100, y: 100, type: 'berry' });
+    state.player.tileX = 105; // near enough that it doesn't eat right away
+    state.player.tileY = 100;
+    const steals = () => {
+      Object.assign(jerboa, {
+        tileX: 100,
+        tileY: 100,
+        carrying: null,
+        path: [],
+        state: 'wander',
+      });
+      berryUnderIt();
+      updateEnemy(state, createTestHudRefs(), jerboa, 1000, alwaysWalkable);
+      return jerboa.carrying !== null;
+    };
+
+    expect(steals()).toBe(true);
+    state.tick += STEAL_COOLDOWN_TICKS - 1;
+    expect(steals()).toBe(false);
+    state.tick += 1;
+    expect(steals()).toBe(true);
+    expect(STEAL_COOLDOWN_TICKS * TICK_MS).toBe(60_000);
   });
 
   it('leaves loose food one tile away alone until it stands on it', () => {

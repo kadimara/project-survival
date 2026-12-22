@@ -49,7 +49,7 @@ describe('loadGame', () => {
     state.smelters.set('4,4', { x: 4, y: 4, item: 'ore', readyAt: 50 });
     state.campfireJobs.set('5,5', { x: 5, y: 5, item: 'wood', readyAt: 60 });
     state.enemies = [
-      createTestEnemy(8, 8, { carrying: 'berry', hp: 2 }),
+      createTestEnemy(8, 8, { carrying: 'berry', hp: 2, nextStealAt: 99 }),
       createTestEnemy(9, 9, { type: 'boulderGuardian', home: { x: 9, y: 8 } }),
     ];
     Object.assign(state.player, {
@@ -77,7 +77,7 @@ describe('loadGame', () => {
       heldRight: 'soil',
     });
     expect(loaded.enemies).toMatchObject([
-      { type: 'jerboa', tileX: 8, hp: 2, carrying: 'berry' },
+      { type: 'jerboa', tileX: 8, hp: 2, carrying: 'berry', nextStealAt: 99 },
       { type: 'boulderGuardian', tileX: 9, home: { x: 9, y: 8 } },
     ]);
   });

@@ -128,6 +128,86 @@ export function spriteCanvas(
   });
 }
 
+// a burning furnace or campfire; (x,y) is the corner of its tile in the
+// coordinates of the canvas being drawn on
+export interface Fire {
+  type: 'campfire' | 'furnace';
+  x: number;
+  y: number;
+}
+
+const FIRE_REACH = 7; // tiles around a fire that its light touches
+const GLOW = (FIRE_REACH * 2 + 1) * TILE;
+const FIRE_RADIUS = { campfire: 4.6, furnace: 3.2 }; // in tiles, on the sand
+const LIT_REACH = 1.5; // things catch the light this much further out
+
+// how strongly a fire lights pixel (px,py) of the GLOW square around it: 0 to 1
+const fireLight = (radius: number, px: number, py: number) =>
+  Math.max(0, 1 - Math.hypot(px - GLOW / 2, py - GLOW / 2) / TILE / radius);
+
+let litCanvas: HTMLCanvasElement | null = null;
+
+// draws a picture and, at night, its day colors on top of it wherever
+// firelight reaches, thinning out dot by dot with the distance to the fire
+function paint(
+  ctx: CanvasRenderingContext2D,
+  display: DisplaySettings,
+  picture: (display: DisplaySettings) => HTMLCanvasElement,
+  x: number,
+  y: number,
+  fires: Fire[],
+  flip = false,
+): void {
+  const img = picture(display);
+  const { width, height } = img;
+  const draw = (
+    to: CanvasRenderingContext2D,
+    what: HTMLCanvasElement,
+    left: number,
+    top: number,
+  ) => {
+    if (!flip) return to.drawImage(what, left, top);
+    to.save();
+    to.translate(left + width, top);
+    to.scale(-1, 1);
+    to.drawImage(what, 0, 0);
+    to.restore();
+  };
+  draw(ctx, img, x, y);
+  if (!display.night || !display.lighting) return;
+
+  const near = fires
+    .map(({ type, x: fx, y: fy }) => ({
+      type,
+      left: Math.round(fx) - FIRE_REACH * TILE - x,
+      top: Math.round(fy) - FIRE_REACH * TILE - y,
+    }))
+    .filter(
+      ({ left, top }) =>
+        left < width && top < height && left > -GLOW && top > -GLOW,
+    );
+  if (near.length === 0) return;
+  const day = { ...display, night: false };
+  litCanvas ??= document.createElement('canvas');
+  // setting the size also clears it
+  litCanvas.width = width;
+  litCanvas.height = height;
+  const lit = litCanvas.getContext('2d')!;
+  for (const { type, left, top } of near)
+    lit.drawImage(
+      bake(day, `${type} light`, GLOW, GLOW, (px, py) =>
+        fireLight(FIRE_RADIUS[type] * LIT_REACH, px, py) * 2 > bayer(px, py)
+          ? '0'
+          : '.',
+      ),
+      left,
+      top,
+    );
+  lit.globalCompositeOperation = 'source-in';
+  draw(lit, picture(day), 0, 0);
+  ctx.drawImage(litCanvas, x, y);
+}
+
 // draws a sprite standing on the tile at (sx,sy): bottom-aligned and
 // centered, so a sprite bigger than a tile sticks out at the top and sides
 export function drawSprite(
@@ -136,20 +216,19 @@ export function drawSprite(
   name: SpriteName,
   sx: number,
   sy: number,
+  fires: Fire[],
   { flip = false, flash = false, flicker = false } = {},
 ): void {
-  const img = spriteCanvas(display, name, { flash, flicker });
-  const x = Math.round(sx) + (TILE - img.width) / 2;
-  const y = Math.round(sy) + TILE - img.height;
-  if (!flip) {
-    ctx.drawImage(img, x, y);
-    return;
-  }
-  ctx.save();
-  ctx.translate(x + img.width, y);
-  ctx.scale(-1, 1);
-  ctx.drawImage(img, 0, 0);
-  ctx.restore();
+  const rows = SPRITES[name];
+  paint(
+    ctx,
+    display,
+    (d) => spriteCanvas(d, name, { flash, flicker }),
+    Math.round(sx) + (TILE - rows[0].length) / 2,
+    Math.round(sy) + TILE - rows.length,
+    fires,
+    flip,
+  );
 }
 
 export function drawShadow(
@@ -176,9 +255,10 @@ export function drawActor(
   dir: Dir,
   lift: number,
   flash: boolean,
+  fires: Fire[],
 ): void {
   drawShadow(ctx, display, sx, sy);
-  drawSprite(ctx, display, name, sx, sy - lift, {
+  drawSprite(ctx, display, name, sx, sy - lift, fires, {
     flip: dir === 'left',
     flash,
   });
@@ -195,28 +275,34 @@ export function drawHeld(
   side: 'left' | 'right',
   sx: number,
   sy: number,
+  fires: Fire[],
 ): void {
   const { grip, reach = 0, rows } = HELD[type as keyof typeof HELD];
-  const item = bake(
+  // x counts from the middle of the player outward
+  const itemX = 6 + reach - grip[0],
+    handX = 4 + reach,
+    width = Math.max(itemX + rows[0].length, handX + 4),
+    above = Math.max(grip[1], 2);
+  const slotAt = (px: number, py: number) => {
+    const y = py - above;
+    const hand = HAND[y + 2]?.[px - handX] ?? '.';
+    if (hand !== '.') return hand;
+    const item = rows[y + grip[1]]?.[px - itemX] ?? '.';
+    if (item !== '.') return item;
+    if (px < 4 || px >= handX || y < -2 || y > 1) return '.';
+    return y === -2 || y === 1 ? '0' : 's'; // the arm
+  };
+  const height = above + Math.max(rows.length - grip[1], 2);
+  const middle = Math.round(sx) + 7;
+  paint(
+    ctx,
     display,
-    'held ' + type,
-    rows[0].length,
-    rows.length,
-    (x, y) => rows[y][x],
+    (d) => bake(d, 'held ' + type, width, height, slotAt),
+    side === 'left' ? middle - width : middle,
+    Math.round(sy) + 10 - above,
+    fires,
+    side === 'left',
   );
-  const hand = bake(display, 'hand', 4, 4, (x, y) => HAND[y][x]);
-  ctx.save();
-  // from the middle of the player outward
-  ctx.translate(Math.round(sx) + 7, Math.round(sy) + 10);
-  if (side === 'left') ctx.scale(-1, 1);
-  const colors = palette(display);
-  ctx.fillStyle = colors[0];
-  ctx.fillRect(4, -2, reach, 4);
-  ctx.fillStyle = colors.s;
-  ctx.fillRect(4, -1, reach, 2);
-  ctx.drawImage(item, 6 + reach - grip[0], -grip[1]);
-  ctx.drawImage(hand, 4 + reach, -2);
-  ctx.restore();
 }
 
 // ---- ground ----
@@ -248,7 +334,8 @@ function sandLevel(px: number, py: number): number {
   );
   if (ripple > 0.965) return CREST;
   if (ripple < -0.975) return 2.27;
-  return noise(px, py) > 0.987 ? 2.2 : 2.58;
+  if (ripple < -0.93) return 2.5; // the only dither: soft edges on the troughs
+  return noise(px, py) > 0.987 ? 2.2 : 2.75;
 }
 
 const SAND_SLOTS = ['S', 'S', 'S', 's', 'l', 'h'];
@@ -256,15 +343,12 @@ const sandSlot = (px: number, py: number) =>
   SAND_SLOTS[shade(sandLevel(px, py), px, py)];
 
 const CREST = 2.89;
-const FIRE_REACH = 5; // tiles around a fire that its light touches
-const GLOW = (FIRE_REACH * 2 + 1) * TILE;
-const FIRE_RADIUS = { campfire: 4.6, furnace: 3.2 }; // in tiles
 
 // firelit sand around the fire at tile (x,y); transparent wherever the light
 // doesn't change the color
 function glowCanvas(
   display: DisplaySettings,
-  type: keyof typeof FIRE_RADIUS,
+  type: Fire['type'],
   x: number,
   y: number,
 ): HTMLCanvasElement {
@@ -272,8 +356,7 @@ function glowCanvas(
   const left = ((x - FIRE_REACH + period) % period) * TILE,
     top = ((y - FIRE_REACH + period) % period) * TILE;
   return bake(display, `${type} glow ${left},${top}`, GLOW, GLOW, (px, py) => {
-    const tiles = Math.hypot(px - GLOW / 2, py - GLOW / 2) / TILE;
-    const light = Math.max(0, 1 - tiles / FIRE_RADIUS[type]);
+    const light = fireLight(FIRE_RADIUS[type], px, py);
     const level = sandLevel(left + px, top + py);
     if (level === CREST && light > 0.55) return 'h'; // crests catch the light
     // at night the red thins out dot by dot into the blue sand
@@ -334,6 +417,15 @@ function groundTile(
 }
 
 const WATER = 4; // the water texture repeats every 4 tiles
+const WATER_FRAMES = 8; // steps in which a ripple moves to the next one
+
+const waterAround = (map: number[][], x: number, y: number) => {
+  let near = '';
+  for (let ny = y - 1; ny <= y + 1; ny++)
+    for (let nx = x - 1; nx <= x + 1; nx++)
+      near += map[ny]?.[nx] === OASIS ? '1' : '0';
+  return near;
+};
 
 // a tile of the oasis, including the sand just outside it: `near` lists which
 // of the 3x3 tiles around it are water ('1') or not ('0'). Blending those
@@ -343,6 +435,7 @@ function waterTile(
   near: string,
   x: number,
   y: number,
+  frame = 0,
 ): HTMLCanvasElement {
   const col = x % WATER,
     row = y % WATER;
@@ -361,21 +454,51 @@ function waterTile(
       Number(near[ny * 3 + nx]) * a * b
     );
   };
-  return bake(display, `water ${near} ${col},${row}`, TILE, TILE, (px, py) => {
-    const d = depth(px, py);
-    if (d < 0.3) return '.';
-    if (d < 0.5) return 'S'; // wet sand
-    if (d < 0.58) return '5';
-    if (d < 0.9 && depth(px, py - 4) < 0.56) return 'B'; // shaded far bank
-    const gx = col * TILE + px,
-      gy = row * TILE + py,
-      size = WATER * TILE;
-    const ripple = Math.sin(
-      turn(11, gy, size) + Math.sin(turn(1, gx, size)) * 1.6,
-    );
-    if (ripple > 0.93 && noise(gx >> 3, gy >> 1) > 0.55) return '5';
-    return shade(1.66, px, py) === 1 ? 'B' : 'b';
-  });
+  return bake(
+    display,
+    `water ${near} ${col},${row} ${frame}`,
+    TILE,
+    TILE,
+    (px, py) => {
+      const d = depth(px, py);
+      if (d < 0.3) return '.';
+      if (d < 0.5) return 'S'; // wet sand
+      if (d < 0.58) return '5';
+      if (d < 0.9 && depth(px, py - 4) < 0.56) return 'B'; // shaded far bank
+      const gx = col * TILE + px,
+        gy = row * TILE + py,
+        size = WATER * TILE;
+      const ripple = Math.sin(
+        turn(11, gy, size) +
+          Math.sin(turn(1, gx, size)) * 1.6 +
+          turn(1, frame, WATER_FRAMES),
+      );
+      if (ripple > 0.93 && noise(gx >> 3, gy >> 1) > 0.55) return '5';
+      return shade(1.66, px, py) === 1 ? 'B' : 'b';
+    },
+  );
+}
+
+// one tile of moving water, drawn per frame over the still one in the atlas
+export function drawWater(
+  ctx: CanvasRenderingContext2D,
+  display: DisplaySettings,
+  map: number[][],
+  x: number,
+  y: number,
+  sx: number,
+  sy: number,
+  step: number,
+  fires: Fire[],
+): void {
+  paint(
+    ctx,
+    display,
+    (d) => waterTile(d, waterAround(map, x, y), x, y, step % WATER_FRAMES),
+    Math.round(sx),
+    Math.round(sy),
+    fires,
+  );
 }
 
 // paints the ground for tiles (x0,y0)..(x1,y1); fires, the player and
@@ -392,6 +515,7 @@ function paintGround(
 ): void {
   const { groundAtlasCtx: ctx, display } = refs;
   const at = (x: number, y: number) => obstacles.get(x + ',' + y);
+  const fires: Fire[] = [];
   const eachTile = (margin: number, visit: (x: number, y: number) => void) => {
     for (
       let y = Math.max(0, y0 - margin);
@@ -417,10 +541,13 @@ function paintGround(
       (same(x - 1, y) ? LEFT : 0) |
       (same(x + 1, y) ? RIGHT : 0);
     const variant = Math.floor(noise(x, y) * 4);
-    ctx.drawImage(
-      groundTile(display, material, joins, variant),
+    paint(
+      ctx,
+      display,
+      (d) => groundTile(d, material, joins, variant),
       x * TILE,
       y * TILE,
+      fires,
     );
   };
 
@@ -442,7 +569,9 @@ function paintGround(
   // light and shadows reach in from tiles just outside the painted area
   eachTile(FIRE_REACH, (x, y) => {
     const type = at(x, y);
-    if (display.lighting && (type === 'campfire' || type === 'furnace'))
+    if (type !== 'campfire' && type !== 'furnace') return;
+    fires.push({ type, x: x * TILE, y: y * TILE });
+    if (display.lighting)
       ctx.drawImage(
         glowCanvas(display, type, x, y),
         (x - FIRE_REACH) * TILE,
@@ -458,12 +587,16 @@ function paintGround(
   eachTile(0, (x, y) => {
     const type = at(x, y);
     const floorType = floor.get(x + ',' + y);
-    let near = '';
-    for (let ny = y - 1; ny <= y + 1; ny++)
-      for (let nx = x - 1; nx <= x + 1; nx++)
-        near += map[ny]?.[nx] === OASIS ? '1' : '0';
+    const near = waterAround(map, x, y);
     if (near.includes('1'))
-      ctx.drawImage(waterTile(display, near, x, y), x * TILE, y * TILE);
+      paint(
+        ctx,
+        display,
+        (d) => waterTile(d, near, x, y),
+        x * TILE,
+        y * TILE,
+        fires,
+      );
     if (floorType)
       tile(floorType, x, y, (nx, ny) => floor.get(nx + ',' + ny) === floorType);
     if (!type) return;
@@ -471,7 +604,7 @@ function paintGround(
       return tile('stone', x, y, (nx, ny) => at(nx, ny) === 'stone');
     if (type !== 'reed') drawShadow(ctx, display, x * TILE, y * TILE);
     if (type !== 'tree' && type !== 'campfire' && type !== 'furnace')
-      drawSprite(ctx, display, type, x * TILE, y * TILE);
+      drawSprite(ctx, display, type, x * TILE, y * TILE, fires);
   });
   ctx.restore();
 }

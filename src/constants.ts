@@ -525,6 +525,9 @@ export const FOOD_HEAL_AMOUNTS: Partial<Record<ItemType, number>> = {
 export const JERBOA_COUNT = 12; // first-pass balance number, easy to retune
 // in ticks — see PLAYER_ATK_COOLDOWN_TICKS's comment on why this is
 // gated against state.tick rather than wall-clock time
+// how long a jerboa leaves food alone after stealing some, so one of them
+// can't empty every bush around the player
+export const STEAL_COOLDOWN_TICKS = 60_000 / TICK_MS;
 export const ENEMY_LOSE_AGGRO_MS = 4000;
 // 1 tick — throttles repathing only, so unlike the attack cooldowns above
 // it's fine to stay wall-clock/ms rather than gated on state.tick

@@ -65,6 +65,7 @@ export function makeEnemy(
     target: null,
     home,
     carrying: null,
+    nextStealAt: 0,
     nextWanderAt:
       performance.now() +
       def.wanderMinMs +

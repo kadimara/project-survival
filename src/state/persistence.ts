@@ -285,6 +285,8 @@ interface SavedEnemy {
   // absent on saves from before jerboa food-stealing existed — defaults to
   // not carrying anything
   carrying?: ItemType | null;
+  // absent on saves from before stealing had a cooldown
+  nextStealAt?: number;
 }
 
 interface SavedPlayer {
@@ -343,6 +345,7 @@ export function saveGame(state: GameState): void {
       type: e.type,
       home: e.home,
       carrying: e.carrying,
+      nextStealAt: e.nextStealAt,
     })),
     player: {
       tileX: state.player.tileX,
@@ -432,6 +435,7 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
     e.hp = se.hp;
     e.maxHp = se.maxHp;
     e.carrying = se.carrying ?? null;
+    e.nextStealAt = se.nextStealAt ?? 0;
     return e;
   });
   const state: GameState = {

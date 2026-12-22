@@ -22,7 +22,7 @@ import {
   WORLD_TILE,
 } from '../constants';
 import { getClampedCamX, getClampedCamY } from './camera';
-import { getHeld, obstacleAt } from '../state/state';
+import { getHeld, floorAt, obstacleAt } from '../state/state';
 import {
   COLORS,
   drawBowIcon,
@@ -42,8 +42,10 @@ import {
   drawActor,
   drawHeld,
   drawSprite,
+  drawWater,
   itemMapSlot,
   palette,
+  type Fire,
 } from './pixel-art';
 import type { SpriteName } from './sprites';
 import { DIRT, OASIS } from '../worldgen/worldgen';
@@ -70,6 +72,7 @@ function* fires(state: GameState): Generator<Point> {
   yield* state.campfires.values();
 }
 
+const WATER_STEP_MS = 250; // how often the ripples move on
 const NIGHT_COLOR = 'rgba(3,4,12,0.95)';
 const LIGHT_STEPS = 4; // brightness steps that the dither mixes
 const lights = new Map<string, HTMLCanvasElement>();
@@ -218,6 +221,32 @@ export function render(state: GameState, now: number): void {
     canvas.height,
   );
 
+  // near these, the pixel art shows things in their day colors at night
+  const lit: Fire[] = [];
+  for (const { x, y } of state.furnaces.values())
+    lit.push({ type: 'furnace', x: x * TILE - camX, y: y * TILE - camY });
+  for (const { x, y } of state.campfires.values())
+    lit.push({ type: 'campfire', x: x * TILE - camX, y: y * TILE - camY });
+
+  // water ripples; anything standing in it but reeds hides the water anyway
+  const step = Math.floor(now / WATER_STEP_MS);
+  for (let y = Math.floor(camY / TILE); y * TILE < camY + canvas.height; y++)
+    for (let x = Math.floor(camX / TILE); x * TILE < camX + canvas.width; x++) {
+      if (state.map[y]?.[x] !== OASIS || floorAt(state, x, y)) continue;
+      const obstacle = obstacleAt(state, x, y);
+      if (obstacle && obstacle !== 'reed') continue;
+      const sx = x * TILE - camX,
+        sy = y * TILE - camY;
+      if (pixelArt) {
+        drawWater(ctx, display, state.map, x, y, sx, sy, step, lit);
+        if (obstacle) drawSprite(ctx, display, 'reed', sx, sy, lit);
+      } else if (!obstacle) {
+        const spot = x * 7 + y * 5; // so neighboring tiles don't line up
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.fillRect(sx + (spot % 10), sy + ((spot + step) % TILE), 6, 1);
+      }
+    }
+
   // the pixel art bakes firelight into the ground itself (see pixel-art.ts)
   if (display.lighting && !pixelArt)
     for (const fire of fires(state)) {
@@ -240,7 +269,7 @@ export function render(state: GameState, now: number): void {
       continue;
     const phase = firePhase(furnace.x, furnace.y);
     if (pixelArt)
-      drawSprite(ctx, display, 'furnace', sx, sy, {
+      drawSprite(ctx, display, 'furnace', sx, sy, lit, {
         flicker: flick(now, phase),
       });
     else drawFurnaceGlow(ctx, TILE, sx, sy, now, phase);
@@ -255,7 +284,7 @@ export function render(state: GameState, now: number): void {
       continue;
     const phase = firePhase(campfire.x, campfire.y);
     if (pixelArt)
-      drawSprite(ctx, display, 'campfire', sx, sy, {
+      drawSprite(ctx, display, 'campfire', sx, sy, lit, {
         flicker: flick(now, phase),
       });
     else drawCampfireGlow(ctx, TILE, sx, sy, now, phase);
@@ -271,7 +300,8 @@ export function render(state: GameState, now: number): void {
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
     if (cactus.flashUntil && now < cactus.flashUntil) {
-      if (pixelArt) drawSprite(ctx, display, 'cactus', sx, sy, { flash: true });
+      if (pixelArt)
+        drawSprite(ctx, display, 'cactus', sx, sy, lit, { flash: true });
       else {
         ctx.fillStyle = 'rgba(255,255,255,0.5)';
         ctx.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 4);
@@ -336,7 +366,7 @@ export function render(state: GameState, now: number): void {
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
     // lifted, so the fire underneath stays visible
-    if (pixelArt) drawSprite(ctx, display, smelter.item, sx, sy - 7);
+    if (pixelArt) drawSprite(ctx, display, smelter.item, sx, sy - 7, lit);
     else
       drawItemIcon(
         ctx,
@@ -357,7 +387,7 @@ export function render(state: GameState, now: number): void {
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
     if (pixelArt)
-      drawSprite(ctx, display, campfireJob.item as SpriteName, sx, sy - 7);
+      drawSprite(ctx, display, campfireJob.item as SpriteName, sx, sy - 7, lit);
     else
       drawItemIcon(
         ctx,
@@ -374,7 +404,7 @@ export function render(state: GameState, now: number): void {
       sy = item.y * TILE - camY;
     if (sx < -TILE || sy < -TILE || sx > canvas.width || sy > canvas.height)
       continue;
-    if (pixelArt) drawSprite(ctx, display, item.type, sx, sy);
+    if (pixelArt) drawSprite(ctx, display, item.type, sx, sy, lit);
     else
       drawItemIcon(ctx, TILE, sx, sy, item.type, ITEM_DEFS[item.type].colors);
   }
@@ -439,6 +469,7 @@ export function render(state: GameState, now: number): void {
             enemy.dir,
             sy - drawSy,
             flashing,
+            lit,
           );
         else
           drawSquareEntity(
@@ -474,7 +505,7 @@ export function render(state: GameState, now: number): void {
             : 0;
         const drawHand = (hand: Hand) => {
           const held = getHeld(player, hand);
-          if (held) drawHeld(ctx, display, held, hand, sx, sy - lift);
+          if (held) drawHeld(ctx, display, held, hand, sx, sy - lift, lit);
         };
         // hands on the far side of the body go behind it
         const behind = (hand: Hand) =>
@@ -493,6 +524,7 @@ export function render(state: GameState, now: number): void {
             player.dir,
             lift,
             flashing,
+            lit,
           );
           hands.filter((hand) => !behind(hand)).forEach(drawHand);
         } else
@@ -556,7 +588,7 @@ export function render(state: GameState, now: number): void {
       draw: () => {
         const flashing = now < tree.flashUntil;
         if (pixelArt)
-          drawSprite(ctx, display, 'palm', sx, sy, { flash: flashing });
+          drawSprite(ctx, display, 'palm', sx, sy, lit, { flash: flashing });
         else drawTreeCanopy(ctx, TILE, sx, sy - TILE, TREE_CANOPY_COLORS);
         if (flashing && !pixelArt) {
           ctx.fillStyle = 'rgba(255,255,255,0.5)';

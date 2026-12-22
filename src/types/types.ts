@@ -192,6 +192,8 @@ export interface Enemy extends Actor {
   // damageEnemy in systems/combat.ts). Always null for a boulderGuardian,
   // which never forages (foodSenseRadius: 0).
   carrying: ItemType | null;
+  // tick from which it may steal food again (see STEAL_COOLDOWN_TICKS)
+  nextStealAt: number;
   nextWanderAt: number;
   nextRepathAt: number;
   // tick count (state.tick), same as Player.nextAttackAt above

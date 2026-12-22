@@ -8,6 +8,7 @@ import {
   ENEMY_REPATH_MS,
   FOOD_HEAL_AMOUNTS,
   HIT_FLASH_MS,
+  STEAL_COOLDOWN_TICKS,
 } from '../constants';
 import { isSolid, itemAt, spawnFloatingText, takeItem } from '../state/state';
 import { dirBetween, startStep } from '../entities/entities';
@@ -140,17 +141,22 @@ export function updateEnemy(
   // here would silently waste every tick after the first in that drain.
 
   const def = ENEMY_DEFS[enemy.type];
+  const hungry =
+    def.foodSenseRadius > 0 &&
+    !enemy.carrying &&
+    state.tick >= enemy.nextStealAt;
 
-  // forage: having food in reach (and not already carrying any)
+  // forage: having food in reach (while hungry)
   // picks it up and starts a flee immediately — regardless of whether the
   // player is currently sighted, since a successful thief bolts on
   // principle, not just when chased. Checked every tick, before sighting,
   // so this can't be preempted by the sighted/aggro block below.
-  if (!enemy.carrying && def.foodSenseRadius > 0) {
+  if (hungry) {
     const food = foodInReach(state, enemy);
     if (food) {
       takeItem(state, food.x, food.y);
       enemy.carrying = food.type;
+      enemy.nextStealAt = state.tick + STEAL_COOLDOWN_TICKS;
       enemy.state = 'flee';
       enemy.path = [];
       enemy.nextRepathAt = 0;
@@ -259,8 +265,9 @@ export function updateEnemy(
   // time. A foraging type (foodSenseRadius > 0) prefers a sensed food item
   // over the random offset, if one's in range.
   if (now >= enemy.nextWanderAt && enemy.path.length === 0) {
+    // `carrying` again: it may have grabbed something earlier this tick
     const food =
-      !enemy.carrying && def.foodSenseRadius > 0
+      hungry && !enemy.carrying
         ? findNearestFoodItem(
             state,
             enemy.tileX,
