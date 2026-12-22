@@ -4,7 +4,33 @@ Where the game is heading. **Nothing on this page is built yet** unless it says 
 
 ## The idea
 
-You are stranded on a desert planet, in the spirit of Dune. You survive, explore, get stronger and beat the final boss in the heart of a sandstorm.
+You are stuck on a desert planet, in the spirit of Dune. You survive, explore, get stronger and beat the final boss in the heart of a sandstorm.
+
+## Story: why are you here?
+
+Two ideas. Neither is chosen yet, and they could be combined.
+
+### Exile
+
+You did something wrong, and your punishment is to be dropped on the desert planet. New exiles arrive all the time, every week or every month.
+
+- **Fits replaying:** every new world is simply the next exile. Dying and starting over makes sense in the story.
+- **Traces of earlier exiles:** abandoned camps, notes and graves. They give you loot and tell the story bit by bit.
+- **Still open:** what did you do, who sent you, and is beating the sand boss your way out?
+
+### Ship crash
+
+You are a scavenger whose ship crashed in a sandstorm. You need parts to repair it and leave.
+
+- **Gives a clear goal:** bosses can drop ship parts, and the sand boss guards the last one.
+- **Opens the door to machines:** ship parts could become simple automation, a bit like Factorio. For example a solar drill on an ore patch, or a drone that carries things to your camp.
+- **Gives you something to defend:** sandworms could be drawn to the vibration of your machines.
+- **Weak spot:** a crash happens once, so it doesn't explain why you start over so often.
+- **Watch out:** if you need the parts to leave, they must not be needed to reach or fight the sand boss. Otherwise it breaks the main rule below.
+
+### Combined
+
+The ship that drops off exiles crashes with you on board. Or you find the wreck of an older one and repair it to escape.
 
 ## Game loop
 
@@ -46,6 +72,8 @@ Like Don't Starve Together: a middle area with other areas branching off it, joi
 
 ## Still to decide
 
+- Which story: exile, ship crash or both?
+- Do we want machines and automation?
 - What does each boss drop, and how does it help?
 - Do the dunes get their own boss, such as a giant sandworm, or only roaming worms?
 - Does the player always start in the dunes, or can the start differ?
