@@ -83,6 +83,21 @@ describe('dying', () => {
     expect(enemy.state).toBe('wander');
   });
 
+  it('wakes the player up next to the campfire nearest to where they fell', () => {
+    const state = createTestGameState();
+    for (const [x, y] of [
+      [90, 90],
+      [30, 25],
+      [60, 20],
+    ])
+      state.campfires.set(`${x},${y}`, { x, y });
+    state.obstacles.set('30,25', 'campfire');
+    Object.assign(state.player, { tileX: 20, tileY: 20 });
+    damagePlayer(state, createTestHudRefs(), 999, 1000);
+    const { tileX, tileY } = state.player;
+    expect(Math.abs(tileX - 30) + Math.abs(tileY - 25)).toBe(1);
+  });
+
   it('puts the player next to whatever was built on the start tile', () => {
     const state = createTestGameState();
     state.obstacles.set(`${SPAWN_X},${SPAWN_Y}`, 'stone');

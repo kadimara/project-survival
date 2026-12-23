@@ -11,6 +11,7 @@ import type {
   GameState,
   HudRefs,
   Player,
+  Point,
   Tree,
 } from '../types/types';
 import {
@@ -74,12 +75,14 @@ export function killEnemy(state: GameState, hud: HudRefs, enemy: Enemy): void {
   updateHud(state, hud);
 }
 
-// the world stays as it is: only the player goes back to the start, and what
-// they carried stays where they fell
+// the world stays as it is: only the player goes to the campfire nearest to
+// where they fell, or else the start. What they carried stays behind
 function respawn(state: GameState, hud: HudRefs): void {
   const { player } = state;
   const { tileX, tileY, heldLeft, heldRight } = player;
-  resetPlayer(state);
+  const far = ({ x, y }: Point) => Math.hypot(x - tileX, y - tileY);
+  const [fire] = [...state.campfires.values()].sort((a, b) => far(a) - far(b));
+  resetPlayer(state, fire);
   scatter(
     state,
     { tileX, tileY },

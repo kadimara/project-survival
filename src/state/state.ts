@@ -809,17 +809,19 @@ export function regenerateWorld(
   resetPlayer(state);
 }
 
-// back to the start with empty hands and full health
-export function resetPlayer(state: GameState): void {
+// puts the player at the start, or next to `at`, with empty hands and full health
+export function resetPlayer(
+  state: GameState,
+  at: Point = { x: SPAWN_X, y: SPAWN_Y },
+): void {
   const { player } = state;
-  // something may have been built on the start tile since
-  let x = SPAWN_X,
-    y = SPAWN_Y;
+  // a campfire is solid, and something may have been built on the start tile
+  let { x, y } = at;
   for (let r = 1; !freeForPlayer(state, x, y) && r < MAP_W; r++)
     for (let i = 0; i < 8 * r && !freeForPlayer(state, x, y); i++) {
       const angle = (i / (8 * r)) * Math.PI * 2;
-      x = SPAWN_X + Math.round(r * Math.cos(angle));
-      y = SPAWN_Y + Math.round(r * Math.sin(angle));
+      x = at.x + Math.round(r * Math.cos(angle));
+      y = at.y + Math.round(r * Math.sin(angle));
     }
   player.heldLeft = null;
   player.heldRight = null;

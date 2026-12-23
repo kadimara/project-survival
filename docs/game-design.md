@@ -86,5 +86,5 @@ Like Don't Starve Together: a middle area with other areas branching off it, joi
 
 - The world is now one open desert of 300 by 300 tiles, with one oasis and scattered rocks. Areas need a new step in `src/worldgen/worldgen.ts`.
 - The sandstorm can reuse the night darkness in `src/render/render.ts`, in a sand color. It must also work with lighting switched off.
-- Dying keeps the world: the player goes back to the start, and what they carried stays where they fell. Still open: waking up at the last campfire instead.
+- Dying keeps the world: the player wakes up at the campfire nearest to where they fell (or at the start without one), and what they carried stays where they fell.
 - Saves keep working only if older worlds can still load without areas.
