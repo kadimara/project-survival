@@ -295,7 +295,15 @@ function chargeBody(attack: WormAttack, t: number): Picture {
   return pic;
 }
 
-// the sand that shakes along the way it will go, and the furrow behind it
+// sand pushed up by the worm right under it
+function drawBump(pic: Picture, { x, y }: Point, r: number): void {
+  pic.ellipse(x, y + 2, r + 3, r * 0.7 + 3, () => 'S');
+  pic.ellipse(x, y - r * 0.35, r, r * 0.7, (_x, py, d) =>
+    d > 0.86 && py > y - r * 0.35 ? 'S' : 's',
+  );
+}
+
+// the bump where it's about to come up, and the furrow it leaves
 function chargeGround(attack: WormAttack, t: number): Picture {
   const { charge } = attack;
   const { x, y } = middle(attack);
@@ -307,14 +315,6 @@ function chargeGround(attack: WormAttack, t: number): Picture {
     90,
   );
   const gone = Math.abs(chargeX(attack, t) - attack.x) * TILE;
-  const rng = mulberry32(Math.floor(t * 3)); // jumps about
-  for (let s = gone; s < length * ease((t + 1) / WORM_CHARGE.warn); s += 3) {
-    const side = rng() * 2 - 1;
-    const px = x + charge * s,
-      py = y + side * 22;
-    for (let k = 0; k < 3; k++) pic.set(px + k, py, 'W');
-    pic.set(px + 1, py + 1, 'S');
-  }
   const fade = 1 - ease(t - WORM_CHARGE.warn - WORM_CHARGE.run + 1);
   for (let s = 0; s < gone; s += 5) {
     const r = Math.min(20, 8 + s * 0.3) * fade;
@@ -322,8 +322,7 @@ function chargeGround(attack: WormAttack, t: number): Picture {
       d > 0.7 ? 'S' : 's',
     );
   }
-  if (t < WORM_CHARGE.warn)
-    drawCracks(pic, { x, y }, ease((t + 1) / WORM_CHARGE.warn));
+  if (t < WORM_CHARGE.warn) drawBump(pic, { x, y }, 22);
   return pic;
 }
 
@@ -350,10 +349,7 @@ function ridge(worm: Enemy): Picture {
   );
   dots.forEach((p, i) => {
     const r = 22 * (0.35 + (0.65 * (i + 1)) / dots.length);
-    pic.ellipse(p.x, p.y + 2, r + 3, r * 0.7 + 3, () => 'S');
-    pic.ellipse(p.x, p.y - r * 0.35, r, r * 0.7, (_x, y, d) =>
-      d > 0.86 && y > p.y - r * 0.35 ? 'S' : 's',
-    );
+    drawBump(pic, p, r);
   });
   return pic;
 }
