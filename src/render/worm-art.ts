@@ -14,11 +14,11 @@ import { mulberry32, OASIS } from '../worldgen/worldgen';
 import { lightOf, paint, palette, type Fire, type Look } from './pixel-art';
 
 const FRAME_MS = 80;
-const BODY = 31; // px from the middle of the body to its side
-const HEAD = 37;
+const CRACKS = 34;
+const WIDE = 58; // px from the middle of the head to its side
+const TALL = 66; // px of the head above the sand
 const MOUTH = 42;
 const FLATTEN = 0.78; // circles on the ground look like ellipses
-const HEIGHT = 74; // of the curve that a jump follows
 const CHUNK = 4; // pixel size in the blocky style
 
 class Picture {
@@ -67,92 +67,37 @@ const ease = (t: number) => {
   return c * c * (3 - 2 * c);
 };
 
-// rings of teeth: how far out they start, how long they are, and per tooth
-// how much of it is left (some are broken off or gone)
+// thin teeth around the throat, like a brush. How far each one reaches in;
+// some are broken off
 const teethRng = mulberry32(8);
-const LEFT = [1, 1, 1, 1, 0.9, 0.8, 0.55, 0.4, 0];
-const ring = (start: number, length: number, count: number) => ({
-  start,
-  length,
-  left: Array.from(
-    { length: count },
-    () => LEFT[Math.floor(teethRng() * LEFT.length)],
-  ),
-});
-const HEAD_TEETH = [ring(0.8, 0.3, 18), ring(0.5, 0.22, 11)];
-const MOUTH_TEETH = [
-  ring(0.8, 0.24, 22),
-  ring(0.55, 0.2, 16),
-  ring(0.33, 0.13, 10),
-];
+const TEETH = Array.from({ length: 64 }, () =>
+  teethRng() < 0.14 ? 0.14 + teethRng() * 0.1 : 0.42 + teethRng() * 0.1,
+);
 
-// a round mouth looking along `angle`; `open` goes from 0 (shut) to 1
-function drawMouth(
-  pic: Picture,
-  cx: number,
-  cy: number,
-  r: number,
-  angle: number,
-  open: number,
-  squash: number,
-  teeth: typeof HEAD_TEETH,
-  bite = 0,
-): void {
-  const cos = Math.cos(angle),
-    sin = Math.sin(angle);
-  const scale = 0.18 + 0.82 * open;
-  pic.ellipse(cx, cy, r, r, (x, y) => {
-    const u = ((x - cx) * cos + (y - cy) * sin) / squash / r,
-      v = ((y - cy) * cos - (x - cx) * sin) / r;
-    const d = Math.hypot(u, v);
-    if (d > 1) return null;
-    if (d > 1 - 1.6 / r) return '0';
-    const turn = Math.atan2(v, u) / 2 / Math.PI;
-    const inside = d / scale;
-    if (inside > 0.8) {
-      // folds in the lips while they close
-      const fold = Math.abs(mod1(turn * 7) - 0.5) < 0.09 * (1 - open);
-      if (open < 0.9 && fold && d < 0.85) return '0';
-      return (y - cy) / r < -0.1 ? 'w' : 'W';
-    }
-    for (const [i, { start, length, left }] of teeth.entries()) {
-      const at = turn * left.length + i / 2,
-        across = mod1(at) - 0.5,
-        along = (start - inside) / (length + (i % 2 ? -bite : bite));
-      const whole = left[Math.floor(mod1(at / left.length) * left.length)];
-      // a broken tooth ends in a slant
-      const end = whole - (whole < 0.7 && across > 0 ? 0.12 : 0);
-      if (along >= 0 && along < end && Math.abs(across) < 0.4 * (1 - along))
-        return across > 0.1 || along < 0.14 ? 'S' : 's';
-    }
-    return inside > 0.56 && inside < 0.74 ? 'e' : '0';
-  });
+// the inside of the mouth: `turn` goes around it, `d` is 1 at the lips
+function mouthSlot(turn: number, d: number, open: number): string {
+  if (d > 0.95) return '0';
+  const at = mod1(turn) * TEETH.length,
+    k = Math.floor(at);
+  const reach = TEETH[k] + (1 - open) * 0.5;
+  if (d < 0.95 - reach) return '0';
+  if (at - k > 0.62) return d > 0.66 ? 'W' : '0';
+  return d > 0.8 || k % 4 === 0 ? 'S' : 's';
 }
 
-// a hole the body goes through: the back goes behind it, the heap in front
-function drawHole(pic: Picture, { x, y }: Point, back: boolean): void {
-  const rx = BODY + 9,
-    ry = 13;
-  if (back) {
-    pic.ellipse(x, y, rx + 7, ry + 5, () => 'S');
-    pic.ellipse(x, y, rx, ry, () => '0');
-    return;
-  }
-  const rng = mulberry32(1);
-  for (let dx = -rx - 5; dx <= rx + 5; dx++) {
-    const heap = 1 - (dx / (rx + 6)) ** 2;
-    const top =
-      y + ry * Math.sqrt(Math.max(0, 1 - (dx / rx) ** 2)) - 4 - rng() * 3;
-    for (let py = top; py <= y + (ry + 6) * heap; py++)
-      pic.set(x + dx, py, py > top + 2 + rng() * 2 ? 'S' : 's');
-  }
+// cracked hide, in patches
+function hideSlot(x: number, y: number, light: boolean): string {
+  const patch = Math.sin(x * 0.55 + Math.sin(y * 0.4) * 2) * Math.sin(y * 0.7);
+  if (patch > 0.86) return '0';
+  if (light && patch > 0.3) return 'S'; // sand on its back
+  return patch > (light ? -0.25 : 0.5) ? 'w' : 'W';
 }
 
 // cracks in sinking sand, where it's about to come up
 function drawCracks(pic: Picture, { x, y }: Point, size: number): void {
   if (size <= 0) return;
   const rng = mulberry32(5);
-  const r = BODY * size;
+  const r = CRACKS * size;
   pic.ellipse(x, y, r * 1.6, r * 1.1, (_x, _y, d) =>
     d > 0.94 || (d > 0.68 && d < 0.74) ? 'S' : null,
   );
@@ -182,7 +127,7 @@ function drawDebris(pic: Picture, { x, y }: Point, t: number): void {
       up = (3 + rng() * 5) * t - 0.75 * t * t;
     const slot = rng() < 0.7 ? 'W' : 'S';
     if (up < 0) continue;
-    const px = x + Math.cos(angle) * (BODY + speed * t),
+    const px = x + Math.cos(angle) * (WIDE * 0.7 + speed * t),
       py = y + Math.sin(angle) * (12 + speed * 0.7 * t) - up;
     for (const dx of [0, 1]) {
       pic.set(px + dx, py, slot);
@@ -196,97 +141,86 @@ const middle = ({ x, y }: Point): Point => ({
   y: (y + 0.6) * TILE,
 });
 
-function jumpCurve(a: Point, b: Point): Point[] {
-  const dx = b.x - a.x;
-  const steps = 260;
-  const mix = (t: number, p: number[]) =>
-    (1 - t) ** 3 * p[0] +
-    3 * (1 - t) ** 2 * t * p[1] +
-    3 * (1 - t) * t * t * p[2] +
-    t ** 3 * p[3];
-  return Array.from({ length: steps + 1 }, (_, i) => ({
-    x: mix(i / steps, [a.x, a.x + dx * 0.06, b.x - dx * 0.2, b.x]),
-    y: mix(i / steps, [a.y, a.y - HEIGHT, b.y - HEIGHT, b.y]),
-  }));
-}
-
 const AIR = WORM_JUMP.warn + WORM_JUMP.air;
 
-// `t` is in ticks since the attack started
-function jumpBody(attack: WormAttack, t: number): Picture {
+// where the head is; `t` is in ticks since the attack started
+function headAt(attack: WormAttack, t: number): Point {
   const a = middle(attack.from),
     b = middle(attack);
-  const left = Math.min(a.x, b.x) - 90,
-    top = Math.min(a.y, b.y) - 110;
-  const pic = new Picture(
-    left,
-    top,
-    Math.abs(a.x - b.x) + 180,
-    Math.ceil(Math.abs(a.y - b.y)) + 160,
-  );
-  const out = (t - WORM_JUMP.warn) / WORM_JUMP.air;
-  if (out < 0) return pic;
-  const curve = jumpCurve(a, b);
-  const points = curve.slice(0, Math.max(4, Math.ceil(curve.length * out)));
-  const landed = out >= 0.93;
-  const sunk = ease((t - AIR - WORM_JUMP.slide) / WORM_JUMP.sink) * 95;
-  const holes = landed ? [a, b] : [a];
-  for (const hole of holes) drawHole(pic, hole, true);
+  const k = ease((t - WORM_JUMP.warn) / WORM_JUMP.air);
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+}
 
-  // it's longer than it shows: rings keep sliding by until it sinks
-  let along = 0,
-    previous = points[0];
-  const lengthTo = points.map((p) => {
-    along += Math.hypot(p.x - previous.x, p.y - previous.y);
-    previous = p;
-    return along;
-  });
-  const slid = Math.max(0, t - AIR) * 26;
-  const ground = (x: number) =>
-    a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x || 1) + 6;
-  const plot = (x: number, y: number, slot: string) => {
-    if (y + sunk <= ground(x)) pic.set(x, y + sunk, slot);
-  };
-  points.forEach((p, i) => {
-    const from = points[Math.max(0, i - 2)],
-      to = points[Math.min(points.length - 1, i + 2)];
-    const n = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-    const dx = (to.x - from.x) / n,
-      dy = (to.y - from.y) / n;
-    const RING = 13;
-    const inRing = mod1((lengthTo[i] - along - slid) / RING) * RING;
-    const r = BODY + 2 * Math.sin((inRing / RING) * Math.PI);
-    for (let u = -r; u <= r; u += 0.5) {
-      const f = u / r;
-      // bends each ring, so that the body looks round
-      const bend = Math.sqrt(Math.max(0, 1 - f * f)) * BODY * 0.28;
-      const slot =
-        Math.abs(u) > r - 1.5 || inRing < 1.2
-          ? '0'
-          : f * dx < -0.45 || (dy < 0 && f * -dy < -0.5)
-            ? 'w'
-            : 'W';
-      plot(p.x - dy * u + dx * bend, p.y + dx * u + dy * bend, slot);
-    }
-  });
-  if (!landed) {
-    const head = points[points.length - 1],
-      neck = points[points.length - 4];
-    drawMouth(
-      pic,
-      head.x,
-      head.y,
-      HEAD,
-      Math.atan2(head.y - neck.y, head.x - neck.x),
-      Math.min(1, 0.35 + out * 1.6),
-      0.62,
-      HEAD_TEETH,
+// clouds of dust on both sides of the head
+function drawDust(pic: Picture, { x, y }: Point, t: number, size: number) {
+  const rng = mulberry32(21);
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1;
+    const age = mod1(t * 0.22 + rng());
+    const r = (5 + 9 * rng()) * size * (0.5 + age);
+    pic.ellipse(
+      x + side * (WIDE * 0.8 + rng() * 14 + age * 16),
+      y - 2 - age * (16 + rng() * 22),
+      r,
+      r * 0.8,
+      (px, py, d) =>
+        // thins out dot by dot
+        (px + py) % 2 === 0 && d < 1 - age * 0.6
+          ? d > 0.55
+            ? 'S'
+            : 's'
+          : null,
     );
   }
-  for (const hole of holes) drawHole(pic, hole, false);
+}
+
+// the head, seen from the front: it only ever comes half out of the sand
+function headBody(attack: WormAttack, t: number): Picture {
+  const at = headAt(attack, t);
+  const pic = new Picture(at.x - 100, at.y - 90, 200, 120);
+  const moving = t - WORM_JUMP.warn;
+  if (moving < 0) return pic;
+  const sinking = (t - AIR - WORM_JUMP.slide) / WORM_JUMP.sink;
+  // half up while it charges, all the way up for the bite
+  const up =
+    (0.62 * ease(moving + 0.4) + 0.38 * ease(t - AIR + 1)) *
+    (1 - ease(sinking));
+  const open = t < AIR ? 1 : 0.8 + 0.2 * Math.sin(t * 2.4);
+  const ground = at.y + 6;
+  const base = ground + (1 - up) * TALL; // the middle of the dome
+  for (let y = Math.floor(base - TALL); y <= ground; y++)
+    for (let x = Math.floor(at.x - WIDE); x <= at.x + WIDE; x++) {
+      const dx = x - at.x,
+        dy = y - base;
+      const bump = 1.5 * Math.sin(dx * 0.3) + Math.sin(dy * 0.5);
+      const d = Math.hypot(dx / (WIDE + bump), dy / (TALL + bump));
+      if (d > 1) continue;
+      const mx = dx / (WIDE * 0.78),
+        my = (dy + TALL * 0.16) / (TALL * 0.68);
+      const inside = Math.hypot(mx, my);
+      pic.set(
+        x,
+        y,
+        d > 0.97
+          ? '0'
+          : inside < 1
+            ? mouthSlot(Math.atan2(my, mx) / 2 / Math.PI, inside, open)
+            : inside < 1.1
+              ? '0' // the shadow under the lip
+              : hideSlot(dx, dy, dy < -TALL * 0.55 && d > 0.85),
+      );
+    }
+  // sand heaped up in front of it
+  const rng = mulberry32(1);
+  for (let dx = -WIDE - 8; dx <= WIDE + 8; dx++) {
+    const heap = Math.sqrt(Math.max(0, 1 - (dx / (WIDE + 9)) ** 2)) * up;
+    const top = ground - 1 - rng() * 4 * heap;
+    for (let y = top; y <= ground + 9 * heap; y++)
+      pic.set(at.x + dx, y, y > top + 3 + rng() * 3 ? 'S' : 's');
+  }
+  drawDust(pic, { x: at.x, y: ground }, t, up);
   const frames = TICK_MS / FRAME_MS;
-  drawDebris(pic, a, (t - WORM_JUMP.warn) * frames);
-  drawDebris(pic, b, (t - AIR) * frames);
+  drawDebris(pic, at, (t - AIR) * frames);
   return pic;
 }
 
@@ -294,37 +228,101 @@ function jumpGround(attack: WormAttack, t: number): Picture {
   const a = middle(attack.from),
     b = middle(attack);
   const pic = new Picture(
-    Math.min(a.x, b.x) - 60,
-    Math.min(a.y, b.y) - 45,
-    Math.abs(a.x - b.x) + 120,
-    Math.ceil(Math.abs(a.y - b.y)) + 90,
+    Math.min(a.x, b.x) - 70,
+    Math.min(a.y, b.y) - 55,
+    Math.abs(a.x - b.x) + 140,
+    Math.abs(a.y - b.y) + 110,
   );
   const total = AIR + WORM_JUMP.slide + WORM_JUMP.sink;
-  const fade = 1 - ease((t - total + 1) / 1);
-  // the shadow of the arc, and where it's going to land
+  const fade = 1 - ease(t - total + 1);
+  // the furrow behind it
   if (t >= WORM_JUMP.warn) {
-    const reach = Math.min(1, (t - WORM_JUMP.warn) / WORM_JUMP.air);
-    for (let i = 0; i <= 24; i++) {
-      const k = (i / 24) * reach;
+    const at = headAt(attack, t);
+    for (let i = 0; i <= 40; i++) {
+      const k = i / 40;
+      const r = WIDE * (0.45 + 0.35 * k) * fade;
       pic.ellipse(
-        a.x + (b.x - a.x) * k,
-        a.y + (b.y - a.y) * k + 4,
-        24 * fade,
-        9 * fade,
-        () => 'S',
+        a.x + (at.x - a.x) * k,
+        a.y + (at.y - a.y) * k + 4,
+        r,
+        r * 0.4,
+        (_x, _y, d) => (d > 0.6 ? 'S' : 's'),
       );
     }
   }
-  const size = ease((t + 1) / AIR) * fade;
-  pic.ellipse(
-    b.x,
-    b.y,
-    WORM_JUMP_RADIUS * TILE * size + 1,
-    WORM_JUMP_RADIUS * TILE * FLATTEN * size + 1,
-    (_x, _y, d) => (d > 0.93 ? 'W' : 'S'),
-  );
+  // where it's going to bite
+  if (t < AIR) {
+    const r = WORM_JUMP_RADIUS * TILE * ease((t + 1) / AIR) + 1;
+    pic.ellipse(b.x, b.y, r, r * FLATTEN, (_x, _y, d) =>
+      d > 0.93 ? 'W' : 'S',
+    );
+  }
   if (t < WORM_JUMP.warn) drawCracks(pic, a, ease((t + 1) / WORM_JUMP.warn));
   return pic;
+}
+
+// how ragged each edge of the pit is, per piece of its circumference
+const ragged = (seed: number, pieces: number, depth: number) => {
+  const rng = mulberry32(seed);
+  const at = Array.from({ length: pieces }, () => 1 - rng() * depth);
+  return (turn: number) => at[Math.floor(mod1(turn) * pieces)];
+};
+// the pit goes down in ledges: size, how much lower it lies in px, its edge
+const LEDGES = [
+  { size: 1, drop: 0, edge: ragged(3, 23, 0.1) },
+  { size: 0.82, drop: 3, edge: ragged(4, 19, 0.09) },
+  { size: 0.68, drop: 6, edge: ragged(6, 29, 0.05) },
+];
+
+// the mouth from above: the sand itself breaks open in slabs and ledges, with
+// the teeth and the throat at the bottom
+function drawPit(
+  pic: Picture,
+  x: number,
+  y: number,
+  size: number,
+  open: number,
+): void {
+  const grown = size / MOUTH;
+  // how far inside a ledge a pixel is: 1 at its edge, 0 in the middle
+  const within = (px: number, py: number, level: number, lower = 0) => {
+    const { size: share, drop, edge } = LEDGES[level];
+    const dx = (px - x) / (size * share),
+      dy = (py - y - (drop + lower) * grown) / (size * share * FLATTEN);
+    return Math.hypot(dx, dy) / edge(Math.atan2(dy, dx) / 2 / Math.PI);
+  };
+  pic.ellipse(x, y, size, size * FLATTEN, (px, py) => {
+    if (within(px, py, 0) > 1) return null;
+    for (const level of [2, 1, 0]) {
+      const d = within(px, py, level);
+      if (d > 1) continue;
+      // the wall below the far edge, which is the only one in sight
+      if (within(px, py, level, 5) > 1)
+        return within(px, py, level, 2) > 1 ? '0' : 'W';
+      if (level === 2) {
+        const dy = (py - y) / FLATTEN;
+        return mouthSlot(Math.atan2(dy, px - x) / 2 / Math.PI, d, open);
+      }
+      if (d > 0.96) return 'S';
+      // layers in the sand
+      const layer = Math.sin(d * 60 + Math.sin(px * 0.3) + py * 0.2);
+      return level ? (layer > 0.2 ? 'S' : 'w') : layer > 0.75 ? 'S' : 's';
+    }
+    return null;
+  });
+  // cracks that run on into the sand around it
+  const rng = mulberry32(12);
+  for (let i = 0; i < 13; i++) {
+    let angle = ((i + rng() * 0.6) / 13) * Math.PI * 2;
+    let r = size * 0.93;
+    for (const end = size * (1.12 + rng() * 0.35); r < end; r++) {
+      angle += (rng() - 0.5) * 0.09;
+      const px = x + r * Math.cos(angle),
+        py = y + r * FLATTEN * Math.sin(angle);
+      pic.set(px, py, r < size * 1.15 ? '0' : 'W');
+      pic.set(px, py + 1, 'S');
+    }
+  }
 }
 
 function mouthGround(attack: WormAttack, t: number): Picture {
@@ -351,18 +349,7 @@ function mouthGround(attack: WormAttack, t: number): Picture {
         return v < 0.2 && d < 0.68 ? 'W' : 'S';
       return d > 0.975 && k % 3 ? 'S' : null;
     });
-  if (mouth > 3)
-    drawMouth(
-      pic,
-      x,
-      y,
-      mouth,
-      Math.PI / 2,
-      1,
-      FLATTEN,
-      MOUTH_TEETH,
-      0.04 * Math.sin(t * 2.8), // the rings grind
-    );
+  if (mouth > 3) drawPit(pic, x, y, mouth, 0.9 + 0.1 * Math.sin(t * 2.8));
   else drawCracks(pic, { x, y }, ease((t + 1) / 3) * 0.7);
   return pic;
 }
@@ -556,7 +543,7 @@ export function drawWormBody(
     state,
     'body',
     `${attack.began} ${frame}`,
-    () => jumpBody(attack, (frame * FRAME_MS) / TICK_MS),
+    () => headBody(attack, (frame * FRAME_MS) / TICK_MS),
     camX,
     camY,
     fires,

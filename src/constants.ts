@@ -561,9 +561,9 @@ export const WORM_REST_TICKS = 24; // after the mouth
 export const WORM_LOST_TICKS = 480; // after losing the player
 // how far to the side of the player each attack starts
 export const WORM_ATTACK_DISTANCE = { jump: [7, 9], mouth: [4, 5] };
-// shadow on the ground, through the air, sliding back under, sinking
+// shadow on the ground, charging at it, staying up to bite, sinking
 export const WORM_JUMP = { warn: 2, air: 3, slide: 8, sink: 2 };
-export const WORM_JUMP_RADIUS = 2;
+export const WORM_JUMP_RADIUS = 2.5;
 // opening, pulling (at `least` this long when a stone shuts it), closing
 export const WORM_MOUTH = {
   open: 4,

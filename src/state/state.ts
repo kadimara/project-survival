@@ -381,13 +381,7 @@ function isOnWorm(
   const attack = enemy.worm!.attack!;
   if (attack.kind === 'mouth')
     return Math.hypot(x - attack.x, y - attack.y) <= 2.6;
-  const { from } = attack;
-  return (
-    x >= Math.min(from.x, attack.x) - 2 &&
-    x <= Math.max(from.x, attack.x) + 2 &&
-    y >= Math.min(from.y, attack.y) - 4 &&
-    y <= Math.max(from.y, attack.y) + 1
-  );
+  return Math.abs(x - attack.x) <= 3 && y >= attack.y - 4 && y <= attack.y + 1;
 }
 
 // while an enemy is mid-step it's drawn between two tiles, so a click on the

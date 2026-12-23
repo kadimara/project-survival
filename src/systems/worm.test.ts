@@ -138,8 +138,8 @@ describe('jump', () => {
     expect(enemyAtClick(state, X, Y)).toBeUndefined();
     tick(WORM_JUMP.warn);
     expect(isUnderSand(state, worm)).toBe(false);
-    expect(enemyAtClick(state, X + 4, Y - 2)).toBe(worm);
-    expect(enemyAtClick(state, X + 4, Y + 3)).toBeUndefined();
+    expect(enemyAtClick(state, X + 2, Y - 3)).toBe(worm);
+    expect(enemyAtClick(state, X + 4, Y)).toBeUndefined();
     expect(isEnemyAt(state, X, Y)).toBe(false);
   });
 

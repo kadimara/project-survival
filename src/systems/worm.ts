@@ -1,6 +1,6 @@
 // The sandworm boss. It roams under the sand, hears the player's footsteps
-// and hunts them with two attacks: jumps (half out of the sand, over in an
-// arc, back under) and a mouth that opens in the ground and pulls everything
+// and hunts them with two attacks: a jump (its head comes half out of the
+// sand, charges and bites) and a mouth that opens in the ground and pulls everything
 // loose into it. Every third attack is the mouth; then it rests.
 import type {
   Enemy,
