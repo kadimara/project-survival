@@ -650,7 +650,7 @@ export const ENEMY_DEFS: Record<
 // numbers, same spirit as ORE_SPAWN_CHANCE. ----
 export const GUARDIAN_PLACEMENT_SALT = 0x7f4a7c15; // distinct from the other placement salts
 export const GUARDIAN_MIN_CLUSTER_SIZE = MIN_STRUCTURE_SIZE; // reuse the "big enough to matter" threshold
-export const GUARDIAN_INHABIT_CHANCE = 0.35; // fraction of eligible clusters that get a guardian presence
+export const GUARDIAN_INHABIT_CHANCE = 0.6; // fraction of eligible clusters that get a guardian presence
 export const GUARDIAN_TILES_PER_GUARDIAN = 20; // cluster size per additional guardian, beyond the first
 export const GUARDIAN_MAX_PER_CLUSTER = 3;
 
