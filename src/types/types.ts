@@ -171,7 +171,7 @@ export interface Player extends Actor {
 // a sandworm's attack, see systems/worm.ts: its mouth opens at (x,y), or it
 // charges from there
 export interface WormAttack extends Point {
-  charge: -1 | 0 | 1; // to the left or right; 0 is the mouth
+  charge: Point | null; // the direction, as a step of one tile; null is the mouth
   hit: boolean; // it hits only once
   startsAt: number; // tick
   endsAt: number; // tick

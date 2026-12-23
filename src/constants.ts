@@ -559,18 +559,19 @@ export const WORM_FORGET_TICKS = 12; // without hearing a footstep
 export const WORM_CALM_TICKS = 1200; // deaf for the first 5 minutes of a world
 export const WORM_REST_TICKS = 24; // after an attack
 export const WORM_LOST_TICKS = 480; // after losing the player
-// how far to the side of the player each attack starts
+// how far from the player each attack starts
 export const WORM_ATTACK_DISTANCE = { charge: [7, 9], mouth: [4, 5] };
 // shaking sand, then the run: `dive` is how long before its end the head goes
 // back under. `speed` in tiles per tick
-export const WORM_CHARGE = { warn: 3, run: 11, dive: 4, speed: 1.5 };
+export const WORM_CHARGE = { warn: 3, run: 14, dive: 4, speed: 1.2 };
 // opening, pulling (at `least` this long when a stone shuts it), closing
 export const WORM_MOUTH = {
   open: 4,
   pull: 24,
   least: 8,
   shut: 2,
-  reach: 7,
+  reach: 8,
+  every: 3, // ticks between two pulls of one tile
   radius: 2,
 };
 // the worm is so thick that a weapon reaches it from further away

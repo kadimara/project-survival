@@ -9,7 +9,7 @@ import {
   WORM_CHARGE,
   WORM_MOUTH,
 } from '../constants';
-import { chargeX } from '../state/state';
+import { chargeAt } from '../state/state';
 import { mulberry32, OASIS } from '../worldgen/worldgen';
 import { lightOf, paint, palette, type Fire, type Look } from './pixel-art';
 
@@ -217,11 +217,14 @@ function mouthGround(attack: WormAttack, t: number): Picture {
 // it breaks out of the sand, rushes past with its mouth in front and its back
 // sloping down behind it, and dives: first the head, then the hump of its back
 function chargeBody(attack: WormAttack, t: number): Picture {
-  const { charge } = attack;
+  const charge = attack.charge!;
   const run = t - WORM_CHARGE.warn;
-  const headX = (chargeX(attack, t) + 0.5) * TILE;
-  const ground = middle(attack).y + 4;
-  const pic = new Picture(headX - 190, ground - 90, 380, 115);
+  const at = middle(chargeAt(attack, t));
+  const headX = at.x,
+    ground = at.y + 4;
+  const pic = charge.x
+    ? new Picture(headX - 190, ground - 90, 380, 115)
+    : new Picture(headX - 80, ground - 215, 160, 370);
   if (run <= 0) return pic;
   const left = WORM_CHARGE.run - run;
   const up = ease(run / 3 + 0.12);
@@ -230,6 +233,7 @@ function chargeBody(attack: WormAttack, t: number): Picture {
   const head = TALL * up * (1 - dive);
   const long = 50 + 95 * up;
   const slope = 1.4 - 0.9 * up; // steep at first, then a long flat back
+  // how high its back is, `s` px behind the head
   const back = (s: number) => {
     const u = s / long;
     return u < 0 || u > 1
@@ -237,15 +241,17 @@ function chargeBody(attack: WormAttack, t: number): Picture {
       : (1 - dive) * high * (1 - u) ** slope +
           dive * high * 0.75 * Math.sin(Math.PI * u) ** 0.7;
   };
-  const wide = 6 + 18 * (head / TALL); // the mouth, seen almost from the side
+  // the mouth is seen almost from the side, or right from the front
+  const wide = charge.x ? 6 + 18 * (head / TALL) : halfWidth(head) + 3;
   // dust thrown up by the head, left behind while it moves on
   const dust = mulberry32(21);
   for (let i = 0; i < 14; i++) {
     const age = mod1(t * 0.3 + dust());
     const r = (4 + 7 * dust()) * up * (0.5 + age);
+    const beside = charge.x ? 0 : (i % 2 ? 1 : -1) * (wide + 4);
     pic.ellipse(
-      headX + charge * (wide + 6 - age * 50) + dust() * 10,
-      ground + 3 - age * (6 + dust() * 18),
+      headX + beside + charge.x * (wide + 6 - age * 50) + dust() * 10,
+      ground + 3 - charge.y * age * 50 - age * (6 + dust() * 18),
       r,
       r * 0.8,
       (px, py, d) =>
@@ -257,24 +263,11 @@ function chargeBody(attack: WormAttack, t: number): Picture {
           : null,
     );
   }
-  for (let s = 0; s <= long; s++) {
-    const h = back(s) + Math.sin(s * 0.48);
-    for (let y = 0; y < h; y++) {
-      const v = y / h;
-      // the rings of its body bend like the edge of the mouth
-      const ring = (s + wide * Math.sqrt(1 - v * v)) % 13;
-      pic.set(
-        headX - charge * s,
-        ground - y,
-        h - y < 1.5 || ring < 1.5
-          ? '0'
-          : ring < 4 && v > 0.25
-            ? 'w'
-            : hideSlot(s, y, v > 0.8),
-      );
-    }
-  }
-  if (head > 6)
+  const shape = { headX, ground, long, back };
+  if (charge.x) drawBackFromSide(pic, shape, charge.x, wide);
+  else drawBackFromEnd(pic, shape, charge.y);
+  // on its way up the screen only the back of its head shows
+  if (head > 6 && charge.y >= 0)
     pic.ellipse(headX, ground, wide, head + 5, (x, y, d) => {
       if (y > ground) return null;
       if (d > 0.95) return '0';
@@ -284,15 +277,96 @@ function chargeBody(attack: WormAttack, t: number): Picture {
         Math.atan2((y - ground) / (head + 5), (x - headX) / wide) / 2 / Math.PI;
       return mouthSlot(turn, d / 0.82, 0.9 + 0.1 * Math.sin(t * 2.4));
     });
-  // sand heaped up along it
+  // sand heaped up along the side that faces us
   const rng = mulberry32(1);
-  for (let s = -wide - 10; s <= long + 8; s++) {
-    const heap = Math.min(1, back(Math.max(0, Math.min(long, s))) / 24 + 0.15);
+  const heapAt = (x: number, h: number) => {
+    const heap = Math.min(1, h / 24 + 0.15);
     const top = ground - rng() * 5 * heap;
     for (let y = top; y <= ground + 7 * heap; y++)
-      pic.set(headX - charge * s, y, y > top + 3 + rng() * 3 ? 'S' : 's');
-  }
+      pic.set(x, y, y > top + 3 + rng() * 3 ? 'S' : 's');
+  };
+  if (charge.x)
+    for (let s = -wide - 10; s <= long + 8; s++)
+      heapAt(headX - charge.x * s, back(Math.max(0, Math.min(long, s))));
+  else if (charge.y > 0 && head > 6)
+    for (let x = -wide - 8; x <= wide + 8; x++)
+      heapAt(headX + x, head * (1 - (x / (wide + 9)) ** 2));
   return pic;
+}
+
+const halfWidth = (h: number) => 36 * Math.sqrt(Math.max(0, h) / TALL);
+const RING = 13; // px between the rings of its body
+interface Shape {
+  headX: number;
+  ground: number;
+  long: number;
+  back: (s: number) => number;
+}
+
+function drawBackFromSide(
+  pic: Picture,
+  { headX, ground, long, back }: Shape,
+  way: number,
+  wide: number,
+): void {
+  for (let s = 0; s <= long; s++) {
+    const h = back(s) + Math.sin(s * 0.48);
+    for (let y = 0; y < h; y++) {
+      const v = y / h;
+      // the rings of its body bend like the edge of the mouth
+      const ring = (s + wide * Math.sqrt(1 - v * v)) % RING;
+      pic.set(
+        headX - way * s,
+        ground - y,
+        h - y < 1.5 || ring < 1.5
+          ? '0'
+          : ring < 4 && v > 0.25
+            ? 'w'
+            : hideSlot(s, y, v > 0.8),
+      );
+    }
+  }
+}
+
+// seen from the front (way 1, coming down the screen) or from behind: slices
+// of its round body, the nearest first, each only where it sticks out above
+// the ones before it
+function drawBackFromEnd(
+  pic: Picture,
+  { headX, ground, long, back }: Shape,
+  way: number,
+): void {
+  const slices = Array.from({ length: Math.floor(long) + 1 }, (_, i) => {
+    const s = way > 0 ? i : Math.floor(long) - i;
+    const lip = way < 0 && s < 6 && back(s) > 6 ? 5 : 0; // the edge of its mouth
+    const h = back(s) + Math.sin(s * 0.48) + lip;
+    return { s, h, w: halfWidth(h) + lip / 2, y: ground - way * s * FLATTEN };
+  }).filter(({ h }) => h > 1);
+  // sand pushed aside
+  for (const { w, y } of slices)
+    for (const side of [-1, 1])
+      for (let k = -3; k < 6; k++)
+        pic.set(headX + side * (w + k), y + 2, k > 3 ? 'S' : 's');
+  for (let dx = -45; dx <= 45; dx++) {
+    let covered = Infinity;
+    for (const { s, h, w, y } of slices) {
+      if (Math.abs(dx) >= w) continue;
+      const top = y - h * Math.sqrt(1 - (dx / w) ** 2);
+      const ring = s % RING;
+      for (let py = Math.min(y, covered); py > top; py--)
+        pic.set(
+          headX + dx,
+          py,
+          ring < 1.5 || w - Math.abs(dx) < 1.5
+            ? '0'
+            : ring < 3.5 && Math.abs(dx) < w * 0.8
+              ? 'w'
+              : hideSlot(dx, s, false),
+        );
+      covered = Math.min(covered, top);
+    }
+    for (const y of [0, 1]) pic.set(headX + dx, covered + y, '0');
+  }
 }
 
 // sand pushed up by the worm right under it
@@ -305,24 +379,28 @@ function drawBump(pic: Picture, { x, y }: Point, r: number): void {
 
 // the bump where it's about to come up, and the furrow it leaves
 function chargeGround(attack: WormAttack, t: number): Picture {
-  const { charge } = attack;
-  const { x, y } = middle(attack);
-  const length = WORM_CHARGE.run * WORM_CHARGE.speed * TILE;
+  const charge = attack.charge!;
+  const from = middle(attack),
+    to = middle(chargeAt(attack, t));
+  const gone = Math.hypot(to.x - from.x, to.y - from.y);
   const pic = new Picture(
-    x - 60 - (charge < 0 ? length : 0),
-    y - 45,
-    length + 120,
-    90,
+    Math.min(from.x, to.x) - 40,
+    Math.min(from.y, to.y) - 40,
+    Math.abs(from.x - to.x) + 80,
+    Math.abs(from.y - to.y) + 80,
   );
-  const gone = Math.abs(chargeX(attack, t) - attack.x) * TILE;
   const fade = 1 - ease(t - WORM_CHARGE.warn - WORM_CHARGE.run + 1);
   for (let s = 0; s < gone; s += 5) {
-    const r = Math.min(20, 8 + s * 0.3) * fade;
-    pic.ellipse(x + charge * s, y + 4, r, r * 0.45, (_x, _y, d) =>
-      d > 0.7 ? 'S' : 's',
+    const r = Math.min(charge.x ? 20 : 30, 8 + s * 0.3) * fade;
+    pic.ellipse(
+      from.x + charge.x * s,
+      from.y + charge.y * s + 4,
+      r,
+      r * 0.45,
+      (_x, _y, d) => (d > 0.7 ? 'S' : 's'),
     );
   }
-  if (t < WORM_CHARGE.warn) drawBump(pic, { x, y }, 22);
+  if (t < WORM_CHARGE.warn) drawBump(pic, from, 22);
   return pic;
 }
 

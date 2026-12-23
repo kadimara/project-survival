@@ -352,11 +352,12 @@ export function startWormAttack(
 }
 
 // where the head of a charging worm is, in tiles, `t` ticks after it started
-export const chargeX = ({ x, charge }: WormAttack, t: number): number =>
-  x +
-  charge *
+export function chargeAt({ x, y, charge }: WormAttack, t: number): Point {
+  const gone =
     WORM_CHARGE.speed *
     Math.max(0, Math.min(WORM_CHARGE.run, t - WORM_CHARGE.warn));
+  return { x: x + charge!.x * gone, y: y + charge!.y * gone };
+}
 
 // the tile a weapon has to reach: of a charging worm any part of its back will do
 export function tileToHit(
@@ -364,9 +365,11 @@ export function tileToHit(
   from: Point,
 ): Point {
   const charge =
-    kind === 'enemy' && 'worm' in target ? target.worm?.attack?.charge : 0;
+    kind === 'enemy' && 'worm' in target ? target.worm?.attack?.charge : null;
   if (!charge) return { x, y };
-  return { x: x - charge * Math.max(0, Math.min(6, (x - from.x) * charge)), y };
+  const behind = (x - from.x) * charge.x + (y - from.y) * charge.y;
+  const back = Math.max(0, Math.min(6, behind));
+  return { x: x - charge.x * back, y: y - charge.y * back };
 }
 
 // a worm can only be seen and hit while it's out of the sand
@@ -395,9 +398,15 @@ function isOnWorm(
   if (isUnderSand(state, enemy)) return false;
   const attack = enemy.worm!.attack!;
   if (attack.charge) {
-    const behind =
-      (chargeX(attack, state.tick - attack.startsAt) - x) * attack.charge;
-    return behind >= -1.5 && behind <= 6 && y <= attack.y && y >= attack.y - 3;
+    const head = chargeAt(attack, state.tick - attack.startsAt);
+    const { x: dx, y: dy } = attack.charge;
+    const behind = (head.x - x) * dx + (head.y - y) * dy;
+    // it stands 3 tiles tall, which on screen is up
+    if (dx)
+      return behind >= -1.5 && behind <= 6 && y <= head.y && y >= head.y - 3;
+    return (
+      Math.abs(x - head.x) <= 2 && behind >= (dy < 0 ? -3.5 : -1) && behind <= 6
+    );
   }
   return Math.hypot(x - attack.x, y - attack.y) <= 2.6;
 }
