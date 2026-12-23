@@ -9,7 +9,6 @@ import {
   PLAYER_MAX_HP,
   WORM_CALM_TICKS,
   WORM_FORGET_TICKS,
-  WORM_JUMP,
   WORM_MOUTH,
   WORM_TREASURE,
 } from '../constants';
@@ -72,9 +71,10 @@ describe('hearing', () => {
     putPlayer(X, Y + 1);
     tick();
     expect(worm.worm!.heard).toEqual({ x: X, y: Y + 1 });
-    expect(worm.worm!.attack).toMatchObject({ kind: 'jump', x: X, y: Y + 1 });
+    tick(5);
+    expect(worm.worm!.attack).not.toBeNull();
     putPlayer(X + 30, Y); // far off
-    tick(WORM_FORGET_TICKS + 20);
+    tick(WORM_MOUTH.open + WORM_MOUTH.pull + WORM_MOUTH.shut);
     expect(worm.worm!.heard).toBeNull();
     expect(worm.worm!.attack).toBeNull();
   });
@@ -86,6 +86,7 @@ describe('hearing', () => {
     tick();
     expect(worm.worm!.heard).toBeNull();
 
+    state.obstacles.set(`${X},${Y + 2}`, 'tree'); // no attack in between
     state.tick = WORM_CALM_TICKS;
     Object.assign(worm, { tileX: X + 8, tileY: Y });
     putPlayer(X, Y);
@@ -122,58 +123,33 @@ describe('isOpenSand', () => {
     for (let i = 0; i < 100; i++) {
       putPlayer(X + (i % 2), Y);
       tick();
-      expect(worm.worm!.attack?.kind).not.toBe('jump');
+      expect(worm.worm!.attack).toBeNull();
     }
-  });
-});
-
-describe('jump', () => {
-  const land = WORM_JUMP.warn + WORM_JUMP.air;
-  beforeEach(() => {
-    startWormAttack(state, worm, 'jump', { x: X, y: Y }, 0);
-  });
-
-  it('can only be clicked while it is out of the sand, and blocks nobody', () => {
-    expect(isUnderSand(state, worm)).toBe(true);
-    expect(enemyAtClick(state, X, Y)).toBeUndefined();
-    tick(WORM_JUMP.warn);
-    expect(isUnderSand(state, worm)).toBe(false);
-    expect(enemyAtClick(state, X + 2, Y - 3)).toBe(worm);
-    expect(enemyAtClick(state, X + 4, Y)).toBeUndefined();
-    expect(isEnemyAt(state, X, Y)).toBe(false);
-  });
-
-  it('hits a player who is still there when it lands, and throws them', () => {
-    tick(land - 1);
-    expect(state.player.hp).toBe(PLAYER_MAX_HP);
-    tick();
-    expect(state.player.hp).toBe(PLAYER_MAX_HP - ENEMY_DEFS.sandworm.atkDamage);
-    // onward, since the worm came from the right
-    expect(state.player.tileX).toBe(X - 5);
-  });
-
-  it('misses a player who got away and goes back under', () => {
-    tick(2);
-    putPlayer(X, Y + 3);
-    tick(land + WORM_JUMP.slide + WORM_JUMP.sink - 2);
-    expect(state.player.hp).toBe(PLAYER_MAX_HP);
-    expect(worm.worm!.attack).toBeNull();
-    expect(isUnderSand(state, worm)).toBe(true);
-  });
-
-  it('leaves the new world alone when the hit is deadly', () => {
-    state.player.hp = 10;
-    tick(land);
-    expect(state.enemies).not.toContain(worm);
-    expect(state.player.hp).toBe(PLAYER_MAX_HP);
-    expect(state.player.moving).toBe(false);
   });
 });
 
 describe('mouth', () => {
   beforeEach(() => {
     worm.tileX = X + 5;
-    startWormAttack(state, worm, 'mouth', { x: X, y: Y }, 0);
+    startWormAttack(state, worm, 0);
+  });
+
+  it('can only be clicked while it is open, and blocks nobody', () => {
+    expect(isUnderSand(state, worm)).toBe(true);
+    expect(enemyAtClick(state, X + 5, Y)).toBeUndefined();
+    tick(WORM_MOUTH.open);
+    expect(isUnderSand(state, worm)).toBe(false);
+    expect(enemyAtClick(state, X + 7, Y)).toBe(worm);
+    expect(enemyAtClick(state, X + 8, Y)).toBeUndefined();
+    expect(isEnemyAt(state, X + 5, Y)).toBe(false);
+  });
+
+  it('leaves the new world alone when the hit is deadly', () => {
+    state.player.hp = 10;
+    tick(WORM_MOUTH.open + WORM_MOUTH.pull);
+    expect(state.enemies).not.toContain(worm);
+    expect(state.player.hp).toBe(PLAYER_MAX_HP);
+    expect(state.player.moving).toBe(false);
   });
 
   it('pulls a player who stands still into it, once', () => {

@@ -2,21 +2,12 @@
 // so its pictures are computed: a grid of color slots, like the sprites, that
 // is only redrawn every FRAME_MS and then painted in the current palette.
 import type { Enemy, GameState, Point, WormAttack } from '../types/types';
-import {
-  HIT_FLASH_MS,
-  TICK_MS,
-  TILE,
-  WORM_JUMP,
-  WORM_JUMP_RADIUS,
-  WORM_MOUTH,
-} from '../constants';
+import { HIT_FLASH_MS, TICK_MS, TILE, WORM_MOUTH } from '../constants';
 import { mulberry32, OASIS } from '../worldgen/worldgen';
 import { lightOf, paint, palette, type Fire, type Look } from './pixel-art';
 
 const FRAME_MS = 80;
 const CRACKS = 34;
-const WIDE = 58; // px from the middle of the head to its side
-const TALL = 66; // px of the head above the sand
 const MOUTH = 42;
 const FLATTEN = 0.78; // circles on the ground look like ellipses
 const CHUNK = 4; // pixel size in the blocky style
@@ -85,14 +76,6 @@ function mouthSlot(turn: number, d: number, open: number): string {
   return d > 0.8 || k % 4 === 0 ? 'S' : 's';
 }
 
-// cracked hide, in patches
-function hideSlot(x: number, y: number, light: boolean): string {
-  const patch = Math.sin(x * 0.55 + Math.sin(y * 0.4) * 2) * Math.sin(y * 0.7);
-  if (patch > 0.86) return '0';
-  if (light && patch > 0.3) return 'S'; // sand on its back
-  return patch > (light ? -0.25 : 0.5) ? 'w' : 'W';
-}
-
 // cracks in sinking sand, where it's about to come up
 function drawCracks(pic: Picture, { x, y }: Point, size: number): void {
   if (size <= 0) return;
@@ -117,149 +100,10 @@ function drawCracks(pic: Picture, { x, y }: Point, size: number): void {
   }
 }
 
-// sand thrown up around a hole, `t` frames ago
-function drawDebris(pic: Picture, { x, y }: Point, t: number): void {
-  if (t < 0 || t > 14) return;
-  const rng = mulberry32(9);
-  for (let i = 0; i < 60; i++) {
-    const angle = rng() * Math.PI * 2,
-      speed = 2 + rng() * 4,
-      up = (3 + rng() * 5) * t - 0.75 * t * t;
-    const slot = rng() < 0.7 ? 'W' : 'S';
-    if (up < 0) continue;
-    const px = x + Math.cos(angle) * (WIDE * 0.7 + speed * t),
-      py = y + Math.sin(angle) * (12 + speed * 0.7 * t) - up;
-    for (const dx of [0, 1]) {
-      pic.set(px + dx, py, slot);
-      pic.set(px + dx, py + 1, 'S');
-    }
-  }
-}
-
 const middle = ({ x, y }: Point): Point => ({
   x: (x + 0.5) * TILE,
   y: (y + 0.6) * TILE,
 });
-
-const AIR = WORM_JUMP.warn + WORM_JUMP.air;
-
-// where the head is; `t` is in ticks since the attack started
-function headAt(attack: WormAttack, t: number): Point {
-  const a = middle(attack.from),
-    b = middle(attack);
-  const k = ease((t - WORM_JUMP.warn) / WORM_JUMP.air);
-  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
-}
-
-// clouds of dust on both sides of the head
-function drawDust(pic: Picture, { x, y }: Point, t: number, size: number) {
-  const rng = mulberry32(21);
-  for (let i = 0; i < 16; i++) {
-    const side = i % 2 ? 1 : -1;
-    const age = mod1(t * 0.22 + rng());
-    const r = (5 + 9 * rng()) * size * (0.5 + age);
-    pic.ellipse(
-      x + side * (WIDE * 0.8 + rng() * 14 + age * 16),
-      y - 2 - age * (16 + rng() * 22),
-      r,
-      r * 0.8,
-      (px, py, d) =>
-        // thins out dot by dot
-        (px + py) % 2 === 0 && d < 1 - age * 0.6
-          ? d > 0.55
-            ? 'S'
-            : 's'
-          : null,
-    );
-  }
-}
-
-// the head, seen from the front: it only ever comes half out of the sand
-function headBody(attack: WormAttack, t: number): Picture {
-  const at = headAt(attack, t);
-  const pic = new Picture(at.x - 100, at.y - 90, 200, 120);
-  const moving = t - WORM_JUMP.warn;
-  if (moving < 0) return pic;
-  const sinking = (t - AIR - WORM_JUMP.slide) / WORM_JUMP.sink;
-  // half up while it charges, all the way up for the bite
-  const up =
-    (0.62 * ease(moving + 0.4) + 0.38 * ease(t - AIR + 1)) *
-    (1 - ease(sinking));
-  const open = t < AIR ? 1 : 0.8 + 0.2 * Math.sin(t * 2.4);
-  const ground = at.y + 6;
-  const base = ground + (1 - up) * TALL; // the middle of the dome
-  for (let y = Math.floor(base - TALL); y <= ground; y++)
-    for (let x = Math.floor(at.x - WIDE); x <= at.x + WIDE; x++) {
-      const dx = x - at.x,
-        dy = y - base;
-      const bump = 1.5 * Math.sin(dx * 0.3) + Math.sin(dy * 0.5);
-      const d = Math.hypot(dx / (WIDE + bump), dy / (TALL + bump));
-      if (d > 1) continue;
-      const mx = dx / (WIDE * 0.78),
-        my = (dy + TALL * 0.16) / (TALL * 0.68);
-      const inside = Math.hypot(mx, my);
-      pic.set(
-        x,
-        y,
-        d > 0.97
-          ? '0'
-          : inside < 1
-            ? mouthSlot(Math.atan2(my, mx) / 2 / Math.PI, inside, open)
-            : inside < 1.1
-              ? '0' // the shadow under the lip
-              : hideSlot(dx, dy, dy < -TALL * 0.55 && d > 0.85),
-      );
-    }
-  // sand heaped up in front of it
-  const rng = mulberry32(1);
-  for (let dx = -WIDE - 8; dx <= WIDE + 8; dx++) {
-    const heap = Math.sqrt(Math.max(0, 1 - (dx / (WIDE + 9)) ** 2)) * up;
-    const top = ground - 1 - rng() * 4 * heap;
-    for (let y = top; y <= ground + 9 * heap; y++)
-      pic.set(at.x + dx, y, y > top + 3 + rng() * 3 ? 'S' : 's');
-  }
-  drawDust(pic, { x: at.x, y: ground }, t, up);
-  const frames = TICK_MS / FRAME_MS;
-  drawDebris(pic, at, (t - AIR) * frames);
-  return pic;
-}
-
-function jumpGround(attack: WormAttack, t: number): Picture {
-  const a = middle(attack.from),
-    b = middle(attack);
-  const pic = new Picture(
-    Math.min(a.x, b.x) - 70,
-    Math.min(a.y, b.y) - 55,
-    Math.abs(a.x - b.x) + 140,
-    Math.abs(a.y - b.y) + 110,
-  );
-  const total = AIR + WORM_JUMP.slide + WORM_JUMP.sink;
-  const fade = 1 - ease(t - total + 1);
-  // the furrow behind it
-  if (t >= WORM_JUMP.warn) {
-    const at = headAt(attack, t);
-    for (let i = 0; i <= 40; i++) {
-      const k = i / 40;
-      const r = WIDE * (0.45 + 0.35 * k) * fade;
-      pic.ellipse(
-        a.x + (at.x - a.x) * k,
-        a.y + (at.y - a.y) * k + 4,
-        r,
-        r * 0.4,
-        (_x, _y, d) => (d > 0.6 ? 'S' : 's'),
-      );
-    }
-  }
-  // where it's going to bite
-  if (t < AIR) {
-    const r = WORM_JUMP_RADIUS * TILE * ease((t + 1) / AIR) + 1;
-    pic.ellipse(b.x, b.y, r, r * FLATTEN, (_x, _y, d) =>
-      d > 0.93 ? 'W' : 'S',
-    );
-  }
-  if (t < WORM_JUMP.warn) drawCracks(pic, a, ease((t + 1) / WORM_JUMP.warn));
-  return pic;
-}
 
 // how ragged each edge of the pit is, per piece of its circumference
 const ragged = (seed: number, pieces: number, depth: number) => {
@@ -475,7 +319,7 @@ const frameOf = (attack: WormAttack, now: number) =>
 const isFlashing = (worm: Enemy, now: number) =>
   now < worm.flashUntil && worm.flashUntil - now <= HIT_FLASH_MS;
 
-// everything that lies flat on the ground: ridge, cracks, shadow, open mouth
+// everything that lies flat on the ground: ridge, cracks, open mouth
 export function drawWormGround(
   ctx: CanvasRenderingContext2D,
   state: GameState,
@@ -515,35 +359,7 @@ export function drawWormGround(
     state,
     'ground',
     `${attack.began} ${frame}`,
-    () =>
-      clearBlocked(
-        state,
-        attack.kind === 'jump' ? jumpGround(attack, t) : mouthGround(attack, t),
-      ),
-    camX,
-    camY,
-    fires,
-    attack.kind === 'mouth' && isFlashing(worm, now),
-  );
-}
-
-export function drawWormBody(
-  ctx: CanvasRenderingContext2D,
-  state: GameState,
-  worm: Enemy,
-  camX: number,
-  camY: number,
-  now: number,
-  fires: Fire[],
-): void {
-  const attack = worm.worm!.attack!;
-  const frame = frameOf(attack, now);
-  show(
-    ctx,
-    state,
-    'body',
-    `${attack.began} ${frame}`,
-    () => headBody(attack, (frame * FRAME_MS) / TICK_MS),
+    () => clearBlocked(state, mouthGround(attack, t)),
     camX,
     camY,
     fires,
@@ -551,7 +367,7 @@ export function drawWormBody(
   );
 }
 
-// in the dark, a red edge shows where it's going to land or open
+// in the dark, a red edge shows where it's going to open
 export function drawWormWarning(
   ctx: CanvasRenderingContext2D,
   state: GameState,
@@ -564,16 +380,14 @@ export function drawWormWarning(
   const { display } = state.refs;
   if (!attack || !display.night) return;
   const t = (now - attack.began) / TICK_MS;
-  const jump = attack.kind === 'jump';
-  if (t > (jump ? AIR : WORM_MOUTH.open)) return;
+  if (t > WORM_MOUTH.open) return;
   const { x, y } = middle(attack);
-  const r = jump ? WORM_JUMP_RADIUS * TILE : MOUTH;
   ctx.fillStyle = palette(display).e;
   for (let i = 0; i < 24; i++) {
     const angle = (i / 24) * Math.PI * 2;
     ctx.fillRect(
-      Math.round(x + r * Math.cos(angle)) - camX,
-      Math.round(y + r * FLATTEN * Math.sin(angle)) - camY,
+      Math.round(x + MOUTH * Math.cos(angle)) - camX,
+      Math.round(y + MOUTH * FLATTEN * Math.sin(angle)) - camY,
       2,
       1,
     );

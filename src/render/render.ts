@@ -68,7 +68,7 @@ import {
   type Fire,
 } from './pixel-art';
 import type { SpriteName } from './sprites';
-import { drawWormBody, drawWormGround, drawWormWarning } from './worm-art';
+import { drawWormGround, drawWormWarning } from './worm-art';
 import { DIRT, OASIS } from '../worldgen/worldgen';
 
 // per-tile pseudo-random phase so several furnaces/campfires don't flicker
@@ -547,14 +547,7 @@ export function render(state: GameState, now: number): void {
 
   for (const enemy of state.enemies) {
     if (isDormant(enemy)) continue; // part of the ground
-    if (enemy.worm) {
-      if (enemy.worm.attack?.kind === 'jump')
-        layered.push({
-          y: enemy.py,
-          draw: () => drawWormBody(ctx, state, enemy, camX, camY, now, lit),
-        });
-      continue;
-    }
+    if (enemy.worm) continue; // drawn with the ground
     const sx = snap(ctx, enemy.px) - camX,
       sy = snap(ctx, enemy.py) - camY;
     if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;

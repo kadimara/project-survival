@@ -1,7 +1,6 @@
 // The sandworm boss. It roams under the sand, hears the player's footsteps
-// and hunts them with two attacks: a jump (its head comes half out of the
-// sand, charges and bites) and a mouth that opens in the ground and pulls everything
-// loose into it. Every third attack is the mouth; then it rests.
+// and hunts them: it opens its mouth in the ground and pulls everything loose
+// into it, then rests.
 import type {
   Enemy,
   GameState,
@@ -17,8 +16,6 @@ import {
   WORM_ATTACK_DISTANCE,
   WORM_FORGET_TICKS,
   WORM_HEAR_RADIUS,
-  WORM_JUMP,
-  WORM_JUMP_RADIUS,
   WORM_LOST_TICKS,
   WORM_MOUTH,
   WORM_REST_TICKS,
@@ -83,12 +80,11 @@ function swim(worm: Enemy, to: Point, speed: number): void {
   startStep(worm, x, y, dirBetween(worm.tileX, worm.tileY, x, y));
 }
 
-// throws the player out of (x,y), as far as there's room: onward in the
-// direction of a jump, or back out of the mouth
-function throwPlayer(state: GameState, { kind, x, y, from }: WormAttack): void {
+// throws the player back out of the mouth, as far as there's room
+function throwPlayer(state: GameState, { x, y }: WormAttack): void {
   const { player } = state;
-  let dx = kind === 'jump' ? x - from.x : player.tileX - x,
-    dy = kind === 'jump' ? y - from.y : player.tileY - y;
+  let dx = player.tileX - x,
+    dy = player.tileY - y;
   if (!dx && !dy) dy = 1;
   const d = Math.hypot(dx, dy);
   dx /= d;
@@ -116,22 +112,6 @@ function hurtPlayer(
   damagePlayer(state, hud, ENEMY_DEFS.sandworm.atkDamage, now);
   // a dead player has already been put back at the start of a new world
   if (state.enemies.includes(worm)) throwPlayer(state, attack);
-}
-
-function updateJump(
-  state: GameState,
-  hud: HudRefs,
-  worm: Enemy,
-  now: number,
-): void {
-  const attack = worm.worm!.attack!;
-  const t = state.tick - attack.startsAt;
-  if (t === WORM_JUMP.warn + WORM_JUMP.air) {
-    const { tileX: x, tileY: y } = state.player;
-    if (distance({ x, y }, attack) <= WORM_JUMP_RADIUS)
-      hurtPlayer(state, hud, worm, now);
-  }
-  if (state.tick >= attack.endsAt) worm.worm!.attack = null;
 }
 
 // drags loose things within `reach` tiles into the mouth. They count as eaten
@@ -251,29 +231,23 @@ const roamGoal = ({ player }: GameState): Point => {
   return onMap(player.tileX + some(), player.tileY + some());
 };
 
-// swims to one side of the player, since it's drawn jumping sideways, and
-// attacks from there if the ground lets it
+// swims to one side of the player and attacks from there, if there's open sand
+// around both of them
 function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
   const w = worm.worm!;
   const at = { x: worm.tileX, y: worm.tileY };
   if (w.goal && distance(at, w.goal) > 0) return swim(worm, w.goal, 2);
   const dx = Math.abs(at.x - heard.x),
     dy = Math.abs(at.y - heard.y);
-  const mouth = w.round % 3 === 2;
-  const [min, max] = mouth
-    ? WORM_ATTACK_DISTANCE.mouth
-    : WORM_ATTACK_DISTANCE.jump;
+  const [min, max] = WORM_ATTACK_DISTANCE;
   if (
     dx >= min &&
     dx <= max &&
     dy <= 3 &&
     isOpenSand(state, at.x, at.y) &&
-    (mouth || isOpenSand(state, heard.x, heard.y))
-  ) {
-    startWormAttack(state, worm, mouth ? 'mouth' : 'jump', heard, now);
-    w.round++;
-    return;
-  }
+    isOpenSand(state, heard.x, heard.y)
+  )
+    return startWormAttack(state, worm, now);
   // on to the other side when it's close, or it would turn back every time
   const side =
     distance(at, heard) > max
@@ -281,10 +255,7 @@ function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
       : Math.random() < 0.5
         ? -1
         : 1;
-  w.goal = onMap(
-    heard.x + side * (mouth ? min : max - 1),
-    heard.y + Math.random() * 4 - 2,
-  );
+  w.goal = onMap(heard.x + side * min, heard.y + Math.random() * 4 - 2);
   swim(worm, w.goal, 2);
 }
 
@@ -320,7 +291,6 @@ export function updateWorm(
     w.heard = feet;
     w.heardAt = tick;
   }
-  if (w.attack?.kind === 'jump') return updateJump(state, hud, worm, now);
   if (w.attack) return updateMouth(state, hud, worm, now, walkable);
 
   if (w.heard && tick - w.heardAt > WORM_FORGET_TICKS) {

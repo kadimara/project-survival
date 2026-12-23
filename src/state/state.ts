@@ -19,7 +19,6 @@ import type {
   Player,
   Point,
   Tree,
-  WormAttack,
   WormState,
 } from '../types/types';
 import type { Cell } from '../worldgen/worldgen';
@@ -60,7 +59,6 @@ import {
   TREE_RING_MIN,
   TREE_SPAWN_CHANCE,
   VEGETATION_PLACEMENT_SALT,
-  WORM_JUMP,
   WORM_MOUTH,
 } from '../constants';
 import {
@@ -329,33 +327,22 @@ export function isEnemyAt(state: GameState, x: number, y: number): boolean {
 export function startWormAttack(
   state: GameState,
   worm: Enemy,
-  kind: WormAttack['kind'],
-  target: Point,
   now: number,
 ): void {
-  const from = { x: worm.tileX, y: worm.tileY };
-  const { x, y } = kind === 'jump' ? target : from;
-  const times: number[] =
-    kind === 'jump'
-      ? [WORM_JUMP.warn, WORM_JUMP.air, WORM_JUMP.slide, WORM_JUMP.sink]
-      : [WORM_MOUTH.open, WORM_MOUTH.pull, WORM_MOUTH.shut];
+  const { open, pull, shut } = WORM_MOUTH;
   worm.worm!.attack = {
-    kind,
-    x,
-    y,
-    from,
+    x: worm.tileX,
+    y: worm.tileY,
     startsAt: state.tick,
-    endsAt: state.tick + times.reduce((a, b) => a + b),
+    endsAt: state.tick + open + pull + shut,
     began: now,
     caught: [],
   };
   worm.worm!.goal = null;
   worm.worm!.trail = [];
   worm.moving = false;
-  worm.tileX = x;
-  worm.tileY = y;
-  worm.px = x * TILE;
-  worm.py = y * TILE;
+  worm.px = worm.tileX * TILE;
+  worm.py = worm.tileY * TILE;
 }
 
 // a worm can only be seen and hit while it's out of the sand
@@ -366,8 +353,7 @@ export const isUnderSand = (
   if (!worm) return false;
   const { attack } = worm;
   if (!attack) return true;
-  const out = attack.kind === 'jump' ? WORM_JUMP.warn : WORM_MOUTH.open;
-  return state.tick < attack.startsAt + out;
+  return state.tick < attack.startsAt + WORM_MOUTH.open;
 };
 
 // whether the tile at (x,y) shows a part of the worm
@@ -379,9 +365,7 @@ function isOnWorm(
 ): boolean {
   if (isUnderSand(state, enemy)) return false;
   const attack = enemy.worm!.attack!;
-  if (attack.kind === 'mouth')
-    return Math.hypot(x - attack.x, y - attack.y) <= 2.6;
-  return Math.abs(x - attack.x) <= 3 && y >= attack.y - 4 && y <= attack.y + 1;
+  return Math.hypot(x - attack.x, y - attack.y) <= 2.6;
 }
 
 // while an enemy is mid-step it's drawn between two tiles, so a click on the

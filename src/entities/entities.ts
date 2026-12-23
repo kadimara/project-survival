@@ -82,7 +82,6 @@ export function makeEnemy(
             deafUntil: WORM_CALM_TICKS,
             goal: null,
             attack: null,
-            round: 0,
             eaten: [...WORM_TREASURE],
             trail: [],
           }
