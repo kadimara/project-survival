@@ -221,11 +221,15 @@ export function renderWorldMap(state: GameState): void {
   );
 }
 
-// repaints the ground where a guardian fell asleep as a rock or woke up
-function updateDisguises({ refs, map, floor, obstacles, enemies }: GameState) {
+// repaints the ground where a guardian fell asleep as a rock or broke loose
+function updateDisguises(state: GameState) {
+  const { refs, map, floor, obstacles, enemies } = state;
   const before = refs.disguised;
   refs.disguised = new Set(
-    enemies.filter(isDormant).map((e) => e.tileX + ',' + e.tileY),
+    enemies
+      // still part of the boulder while it cracks open
+      .filter((e) => isDormant(e) || state.tick < e.wakesAt)
+      .map((e) => e.tileX + ',' + e.tileY),
   );
   for (const key of new Set([...before, ...refs.disguised])) {
     if (before.has(key) && refs.disguised.has(key)) continue;
@@ -510,11 +514,17 @@ export function render(state: GameState, now: number): void {
           drawSy -= Math.sin(t * Math.PI) * def.hopHeight;
         }
         const flashing = now < enemy.flashUntil;
-        if (pixelArt)
+        if (pixelArt && state.tick < enemy.wakesAt)
+          // no shadow: it is still in the wall
+          drawSprite(ctx, display, 'guardianWaking', sx, sy, lit, {
+            flip: enemy.dir === 'left',
+            flash: flashing,
+          });
+        else if (pixelArt)
           drawActor(
             ctx,
             display,
-            state.tick < enemy.wakesAt ? 'guardianWaking' : enemy.type,
+            enemy.type,
             sx,
             sy,
             enemy.dir,
@@ -674,11 +684,15 @@ export function render(state: GameState, now: number): void {
   // a guardian's eyes glow in the dark
   if (pixelArt && display.night && display.lighting)
     for (const enemy of state.enemies)
-      if (enemy.type === 'boulderGuardian' && !isDormant(enemy))
+      if (
+        enemy.type === 'boulderGuardian' &&
+        !isDormant(enemy) &&
+        state.tick >= enemy.wakesAt
+      )
         drawSprite(
           ctx,
           display,
-          state.tick < enemy.wakesAt ? 'guardianWaking' : enemy.type,
+          enemy.type,
           enemy.px - camX,
           enemy.py - camY + (inWater(enemy) ? WATER_DEPTH : 0),
           lit,
