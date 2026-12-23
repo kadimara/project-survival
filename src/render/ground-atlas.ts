@@ -160,6 +160,7 @@ export function patchWorldMapAtlasTile(
   type: ObstacleType | undefined,
 ): void {
   const ctx = refs.worldAtlasCtx;
+  if (refs.disguised.has(x + ',' + y)) type = 'stone';
   const px = x * WORLD_TILE,
     py = y * WORLD_TILE;
   if (refs.display.pixelArt) {

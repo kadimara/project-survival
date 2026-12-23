@@ -1,14 +1,20 @@
 // Covers spawnEnemies' boulder-guardian orchestration (cluster eligibility,
 // home selection, wiring the salted RNG stream through to placed Enemy
-// instances). The size-vs-count formula and border-tile geometry themselves
-// are unit-tested directly in worldgen/worldgen.test.ts (planGuardianClusters/
-// findClusterBorderTiles) — this file only covers what's unique to
-// spawnEnemies' own orchestration.
-import { describe, expect, it } from 'vitest';
+// instances). The size-vs-count formula itself is unit-tested directly in
+// worldgen/worldgen.test.ts (planGuardianClusters) — this file only covers
+// what's unique to spawnEnemies' own orchestration.
+import { describe, expect, it, vi } from 'vitest';
 import { createTestGameState } from '../test/fixtures';
 import { GUARDIAN_MIN_CLUSTER_SIZE } from '../constants';
 import type { Cell } from '../worldgen/worldgen';
 import { spawnEnemies } from './entities';
+
+vi.mock('../render/ground-atlas', () => ({
+  buildGroundAtlas: vi.fn(),
+  buildWorldMapAtlas: vi.fn(),
+  patchGroundAtlasTile: vi.fn(),
+  patchWorldMapAtlasTile: vi.fn(),
+}));
 
 function buildBlock(ox: number, oy: number, w: number, h: number): Cell[] {
   const cells: Cell[] = [];
@@ -20,8 +26,10 @@ function buildBlock(ox: number, oy: number, w: number, h: number): Cell[] {
 // far off-map, so isPlayerAt never collides with any real structure/border
 // tile below — keeps this file's structure placement free to ignore where
 // the player happens to spawn
-function farAwayPlayerState() {
+function farAwayPlayerState(structures: Cell[][]) {
   const state = createTestGameState();
+  for (const { x, y } of structures.flat())
+    state.obstacles.set(x + ',' + y, 'stone');
   state.player.tileX = -9999;
   state.player.tileY = -9999;
   return state;
@@ -31,7 +39,7 @@ describe('spawnEnemies: boulder guardians', () => {
   it('never spawns a guardian for a structure below GUARDIAN_MIN_CLUSTER_SIZE, regardless of seed', () => {
     const structure = buildBlock(10, 10, GUARDIAN_MIN_CLUSTER_SIZE - 1, 1);
     for (const seed of [1, 2, 3, 4, 5]) {
-      const state = farAwayPlayerState();
+      const state = farAwayPlayerState([structure]);
       state.seed = seed;
       spawnEnemies(state, [structure]);
       expect(state.enemies.some((e) => e.type === 'boulderGuardian')).toBe(
@@ -40,7 +48,7 @@ describe('spawnEnemies: boulder guardians', () => {
     }
   });
 
-  it("never places a guardian's home on a stone tile, and never stacks two guardians on the same tile", () => {
+  it('puts each guardian in the place of its own rock, at the edge of a boulder', () => {
     // many independent, well-separated eligible structures make it
     // effectively certain (well under 1e-6 failure chance) that at least
     // one gets inhabited, without needing to control the inhabit-chance
@@ -50,7 +58,7 @@ describe('spawnEnemies: boulder guardians', () => {
       for (let row = 0; row < 5; row++)
         structures.push(buildBlock(10 + col * 10, 10 + row * 10, 6, 5));
 
-    const state = farAwayPlayerState();
+    const state = farAwayPlayerState(structures);
     spawnEnemies(state, structures);
 
     const stones = new Set<string>();
@@ -63,7 +71,16 @@ describe('spawnEnemies: boulder guardians', () => {
     for (const g of guardians) {
       expect(g.home).not.toBeNull();
       const key = g.home!.x + ',' + g.home!.y;
-      expect(stones.has(key)).toBe(false);
+      expect(stones.has(key)).toBe(true); // was a rock...
+      expect(state.obstacles.has(key)).toBe(false); // ...and gave way
+      const { x, y } = g.home!;
+      const open = [
+        [x, y - 1],
+        [x, y + 1],
+        [x - 1, y],
+        [x + 1, y],
+      ].some(([nx, ny]) => !stones.has(nx + ',' + ny));
+      expect(open).toBe(true); // can get out
       expect(homeKeys.has(key)).toBe(false); // no two guardians share a tile
       homeKeys.add(key);
       // a guardian spawns exactly on its own home tile
@@ -78,11 +95,11 @@ describe('spawnEnemies: boulder guardians', () => {
       for (let row = 0; row < 5; row++)
         structures.push(buildBlock(10 + col * 10, 10 + row * 10, 6, 5));
 
-    const a = farAwayPlayerState();
+    const a = farAwayPlayerState(structures);
     a.seed = 42;
     spawnEnemies(a, structures);
 
-    const b = farAwayPlayerState();
+    const b = farAwayPlayerState(structures);
     b.seed = 42;
     spawnEnemies(b, structures);
 

@@ -616,7 +616,7 @@ export const ENEMY_DEFS: Record<
     inset: 5,
   },
   // lives in a specific boulder-cluster structure (see
-  // planGuardianClusters/findClusterBorderTiles in worldgen.ts and
+  // planGuardianClusters in worldgen.ts and
   // spawnEnemies in entities/entities.ts). It sleeps on its home tile,
   // looking just like the rocks around it (see isDormant in state/state.ts),
   // until the player comes close or hits it. Then it opens up, chases, gives

@@ -29,7 +29,7 @@ import {
   isDormant,
   obstacleAt,
 } from '../state/state';
-import { patchGroundAtlasTile } from './ground-atlas';
+import { patchGroundAtlasTile, patchWorldMapAtlasTile } from './ground-atlas';
 import {
   COLORS,
   drawBowIcon,
@@ -231,6 +231,7 @@ function updateDisguises({ refs, map, floor, obstacles, enemies }: GameState) {
     if (before.has(key) && refs.disguised.has(key)) continue;
     const [x, y] = key.split(',').map(Number);
     patchGroundAtlasTile(refs, map, floor, obstacles, x, y);
+    patchWorldMapAtlasTile(refs, map, floor, x, y, obstacles.get(key));
   }
 }
 

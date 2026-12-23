@@ -280,39 +280,6 @@ export function planGuardianClusters(
   return plans;
 }
 
-// open (non-stone), in-bounds tiles 4-directionally adjacent to `structure`
-// — candidate home tiles for a guardian, so it lives right next to its
-// boulders without ever spawning on solid stone itself. `stones` is the
-// same flat solid-tile set findRegions was run on, reused here rather than
-// re-deriving structure membership.
-export function findClusterBorderTiles(
-  structure: Cell[],
-  stones: Set<string>,
-  mapW: number,
-  mapH: number,
-): Cell[] {
-  const dirs: [number, number][] = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ];
-  const seen = new Set<string>();
-  const border: Cell[] = [];
-  for (const { x, y } of structure) {
-    for (const [dx, dy] of dirs) {
-      const nx = x + dx,
-        ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= mapW || ny >= mapH) continue;
-      const key = nx + ',' + ny;
-      if (stones.has(key) || seen.has(key)) continue;
-      seen.add(key);
-      border.push({ x: nx, y: ny });
-    }
-  }
-  return border;
-}
-
 // Fisher-Yates shuffle of `tiles` via `rng` — spawnEnemies walks the result
 // in order, taking the first candidates that also pass a live occupancy
 // check (not baked in here, since occupancy depends on GameState, which

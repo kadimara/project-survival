@@ -3,7 +3,6 @@ import {
   buildOasisPatch,
   buildVegetationRing,
   type Cell,
-  findClusterBorderTiles,
   mulberry32,
   planGuardianClusters,
   shuffleGuardianCandidates,
@@ -255,45 +254,6 @@ describe('planGuardianClusters', () => {
     const a = planGuardianClusters(mulberry32(7), structures, 15, 0.5, 20, 3);
     const b = planGuardianClusters(mulberry32(7), structures, 15, 0.5, 20, 3);
     expect(a).toEqual(b);
-  });
-});
-
-describe('findClusterBorderTiles', () => {
-  it('never returns a tile that is itself a member of `stones`', () => {
-    // a solid 3x3 block
-    const structure: Cell[] = [];
-    const stones = new Set<string>();
-    for (let y = 5; y <= 7; y++)
-      for (let x = 5; x <= 7; x++) {
-        structure.push({ x, y });
-        stones.add(x + ',' + y);
-      }
-    const border = findClusterBorderTiles(structure, stones, 300, 300);
-    expect(border.length).toBeGreaterThan(0);
-    for (const { x, y } of border) expect(stones.has(x + ',' + y)).toBe(false);
-  });
-
-  it('never returns duplicate tiles for a structure with multiple shared neighbors', () => {
-    const structure: Cell[] = [
-      { x: 5, y: 5 },
-      { x: 6, y: 5 },
-    ];
-    const stones = new Set(structure.map((c) => c.x + ',' + c.y));
-    const border = findClusterBorderTiles(structure, stones, 300, 300);
-    const keys = border.map((c) => c.x + ',' + c.y);
-    expect(new Set(keys).size).toBe(keys.length);
-  });
-
-  it('stays in-bounds for a structure touching the map edge', () => {
-    const structure: Cell[] = [{ x: 0, y: 0 }];
-    const stones = new Set(['0,0']);
-    const border = findClusterBorderTiles(structure, stones, 10, 10);
-    for (const { x, y } of border) {
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(x).toBeLessThan(10);
-      expect(y).toBeLessThan(10);
-    }
   });
 });
 

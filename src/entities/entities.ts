@@ -20,17 +20,20 @@ import {
   GUARDIAN_PLACEMENT_SALT,
   GUARDIAN_TILES_PER_GUARDIAN,
   JERBOA_COUNT,
-  MAP_H,
-  MAP_W,
   SPAWN_X,
   SPAWN_Y,
   TICK_MS,
   TILE,
 } from '../constants';
-import { randomOpenTile, walkable } from '../state/state';
+import {
+  itemAt,
+  obstacleAt,
+  randomOpenTile,
+  setObstacle,
+  walkable,
+} from '../state/state';
 import {
   type Cell,
-  findClusterBorderTiles,
   mulberry32,
   planGuardianClusters,
   shuffleGuardianCandidates,
@@ -101,9 +104,6 @@ export function spawnEnemies(state: GameState, structures: Cell[][]): void {
   // noise's own seed usage and gameplay's state.rng, matching every other
   // world-gen placement pass (see OASIS_PLACEMENT_SALT et al. in
   // constants.ts) rather than the jerboa loop's live state.rng above.
-  const stones = new Set<string>();
-  for (const structure of structures)
-    for (const cell of structure) stones.add(cell.x + ',' + cell.y);
   const guardianRng = mulberry32(state.seed ^ GUARDIAN_PLACEMENT_SALT);
   const plans = planGuardianClusters(
     guardianRng,
@@ -114,12 +114,24 @@ export function spawnEnemies(state: GameState, structures: Cell[][]): void {
     GUARDIAN_MAX_PER_CLUSTER,
   );
   for (const { structure, count } of plans) {
-    const border = findClusterBorderTiles(structure, stones, MAP_W, MAP_H);
-    const candidates = shuffleGuardianCandidates(guardianRng, border);
+    const candidates = shuffleGuardianCandidates(guardianRng, structure);
     let placed = 0;
     for (const spot of candidates) {
       if (placed >= count) break;
-      if (!walkable(state, spot.x, spot.y)) continue;
+      const { x, y } = spot;
+      // takes the place of a rock at the edge, so the boulder keeps its shape
+      const exposed =
+        walkable(state, x, y - 1) ||
+        walkable(state, x, y + 1) ||
+        walkable(state, x - 1, y) ||
+        walkable(state, x + 1, y);
+      if (
+        !exposed ||
+        obstacleAt(state, x, y) !== 'stone' ||
+        itemAt(state, x, y)
+      )
+        continue;
+      setObstacle(state, x, y, null);
       state.enemies.push(makeEnemy('boulderGuardian', spot.x, spot.y, spot));
       placed++;
     }
