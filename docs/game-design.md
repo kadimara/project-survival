@@ -41,7 +41,6 @@ Every new idea should fit these three.
 3. **Two is better than one.**
    - **Two hands:** no backpack and no menus. What you own lies in the world, and every trip is a choice: a weapon, food or loot? (Built)
    - **Two things:** you craft by putting two things together. (Built)
-   - **Two players:** you can survive together, and four hands can do what two can't. Playing alone must stay possible. (Not built)
 
 For every new biome, first answer: what does the player do here that wakes up the danger?
 
@@ -78,6 +77,7 @@ Like Don't Starve Together: a middle area with other areas branching off it, joi
 
 ## Not now
 
+- Playing with two players
 - Seasons
 - Cold areas: they feel strange next to hot ones
 - A volcano: replaced by the sandstorm
@@ -86,7 +86,6 @@ Like Don't Starve Together: a middle area with other areas branching off it, joi
 ## Still to decide
 
 - Which story: exile, ship crash or both?
-- Two players: on one screen, online or both?
 - Do we want machines and automation?
 - What does each boss drop, and how does it help?
 - Do the dunes get their own boss, such as a giant sandworm, or only roaming worms?
