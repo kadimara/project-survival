@@ -46,7 +46,7 @@ For every new biome, first answer: what does the player do here that wakes up th
 
 ## Game loop
 
-What you do again and again:
+What you do again and again (a first draft):
 
 **Fight → gather → return home → restore health → craft → farm** → and out again, stronger and with food.
 
@@ -55,6 +55,8 @@ What you do again and again:
 - **Return home, restore health:** a trip costs health, and home gives it back.
 - **Craft:** turn what you brought into something that helps on the next trip.
 - **Farm:** grow the food for that trip.
+
+The goal of the loop: **items and resources bring you further into the world.**
 
 Over the whole game:
 
