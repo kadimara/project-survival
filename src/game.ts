@@ -482,7 +482,9 @@ export function initColonyGame(): void {
         player.dir = dirBetween(player.tileX, player.tileY, t.tileX, t.tileY);
         attemptPlayerAttack(state, hud, now);
       } else {
-        if (player.path.length === 0) {
+        // a new path as soon as the target has moved away from the old one's end
+        const end = player.path.at(-1);
+        if (!end || !isAdjacent(end.x, end.y, t.tileX, t.tileY)) {
           const p = bfsToAdjacent(
             player.tileX,
             player.tileY,
@@ -491,7 +493,7 @@ export function initColonyGame(): void {
             walkableFn,
           );
           if (p.length) player.path = p;
-          else clearAttackTarget(player);
+          else if (!end) clearAttackTarget(player);
         }
         stepAlongPath(state, hud, walkableFn);
       }
