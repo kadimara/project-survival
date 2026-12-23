@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { regenerateWorld, walkable } from './state';
-import { createTestGameState } from '../test/fixtures';
+import { enemyAtClick, regenerateWorld, walkable } from './state';
+import { createTestEnemy, createTestGameState } from '../test/fixtures';
 import { bfsToAdjacent } from '../systems/pathfinding';
+import { startStep } from '../entities/entities';
 import { SPAWN_X, SPAWN_Y, STARTER_SUPPLIES } from '../constants';
 
 vi.mock('../render/ground-atlas', () => ({
@@ -32,4 +33,24 @@ it('starts every world with reachable berries and camp supplies', () => {
     );
     expect(reachable.length).toBeGreaterThanOrEqual(3);
   }
+});
+
+it('hits a moving enemy on the tile it leaves and the one it goes to', () => {
+  const enemy = createTestEnemy(5, 5);
+  const state = createTestGameState({ enemies: [enemy] });
+  startStep(enemy, 6, 5, 'right');
+  expect(enemyAtClick(state, 5, 5)).toBe(enemy);
+  expect(enemyAtClick(state, 6, 5)).toBe(enemy);
+  expect(enemyAtClick(state, 7, 5)).toBeUndefined();
+
+  // an enemy that is really on the tile wins from one leaving it
+  const next = createTestEnemy(5, 5);
+  state.enemies.push(next);
+  expect(enemyAtClick(state, 5, 5)).toBe(next);
+
+  state.enemies.pop();
+  enemy.moving = false; // step finished
+  expect(enemyAtClick(state, 5, 5)).toBeUndefined();
+  enemy.hp = 0;
+  expect(enemyAtClick(state, 6, 5)).toBeUndefined();
 });

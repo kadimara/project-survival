@@ -22,6 +22,7 @@ import {
 import {
   clearAttackTarget,
   createGameState,
+  enemyAtClick,
   floorAt,
   getHeld,
   isSolid,
@@ -93,9 +94,7 @@ function handleClick(
   // an enemy under the cursor always means attack, whether or not the
   // player is holding something to place/drop, and even with ctrl held —
   // ctrl only suppresses pickup/place, not attacking
-  const enemyHit = state.enemies.find(
-    (en) => en.hp > 0 && en.tileX === x && en.tileY === y,
-  );
+  const enemyHit = enemyAtClick(state, x, y);
   if (enemyHit) {
     setAttackTarget(player, enemyHit, hand);
     player.pendingAction = null;

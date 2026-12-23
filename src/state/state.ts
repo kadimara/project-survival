@@ -317,6 +317,20 @@ export function isEnemyAt(state: GameState, x: number, y: number): boolean {
   return state.enemies.some((e) => e.hp > 0 && e.tileX === x && e.tileY === y);
 }
 
+// while an enemy is mid-step it's drawn between two tiles, so a click on the
+// one it's leaving counts too — a near miss would put down the held weapon
+export function enemyAtClick(
+  state: GameState,
+  x: number,
+  y: number,
+): Enemy | undefined {
+  const alive = state.enemies.filter((e) => e.hp > 0);
+  return (
+    alive.find((e) => e.tileX === x && e.tileY === y) ??
+    alive.find((e) => e.moving && e.fromX === x && e.fromY === y)
+  );
+}
+
 export function isPlayerAt(state: GameState, x: number, y: number): boolean {
   return state.player.tileX === x && state.player.tileY === y;
 }
