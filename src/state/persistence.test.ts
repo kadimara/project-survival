@@ -6,6 +6,7 @@ import {
   saveDisplay,
   saveGame,
 } from './persistence';
+import { makeEnemy } from '../entities/entities';
 import {
   createTestEnemy,
   createTestGameState,
@@ -93,6 +94,28 @@ describe('loadGame', () => {
     delete old.water;
     store.set(SAVE_KEY, JSON.stringify(old));
     expect(loadGame(createTestRefs())!.map).toEqual(state.map);
+  });
+
+  it('keeps what a sandworm ate, and adds a worm only to saves from before it', () => {
+    const state = createTestGameState();
+    const worm = makeEnemy('sandworm', 40, 40);
+    worm.worm!.eaten.push('sword');
+    state.enemies = [worm];
+    saveGame(state);
+    const [loaded, ...others] = loadGame(createTestRefs())!.enemies;
+    expect(others).toEqual([]);
+    expect(loaded.worm!.eaten).toEqual(worm.worm!.eaten);
+
+    state.enemies = []; // beaten
+    saveGame(state);
+    expect(loadGame(createTestRefs())!.enemies).toEqual([]);
+
+    const { hasWorm, ...old } = JSON.parse(store.get(SAVE_KEY)!);
+    expect(hasWorm).toBe(true);
+    store.set(SAVE_KEY, JSON.stringify(old));
+    expect(loadGame(createTestRefs())!.enemies).toMatchObject([
+      { type: 'sandworm' },
+    ]);
   });
 
   it('turns the cockroaches of an older save into jerboas', () => {

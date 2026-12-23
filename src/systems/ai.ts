@@ -26,6 +26,7 @@ import {
   type Walkable,
 } from './pathfinding';
 import { damagePlayer } from './combat';
+import { updateWorm } from './worm';
 
 // finds the player if within aggro range and line of sight
 function findNearestTarget(
@@ -137,6 +138,7 @@ export function updateEnemy(
   walkable: Walkable,
 ): void {
   if (enemy.hp <= 0) return;
+  if (enemy.worm) return updateWorm(state, hud, enemy, now, walkable);
   // animation is advanced centrally, once per rendered frame, from game.ts's
   // frame() — this function only makes decisions, once per simulation tick.
   // It runs unconditionally even if a previous step is still visually

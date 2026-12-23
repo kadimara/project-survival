@@ -26,6 +26,9 @@ import {
   SPAWN_Y,
   TICK_MS,
   TILE,
+  WORM_CALM_TICKS,
+  WORM_SPAWN_DISTANCE,
+  WORM_TREASURE,
 } from '../constants';
 import {
   itemAt,
@@ -70,6 +73,20 @@ export function makeEnemy(
     target: null,
     home,
     carrying: null,
+    worm:
+      type === 'sandworm'
+        ? {
+            feet: null,
+            heard: null,
+            heardAt: 0,
+            deafUntil: WORM_CALM_TICKS,
+            goal: null,
+            attack: null,
+            round: 0,
+            eaten: [...WORM_TREASURE],
+            trail: [],
+          }
+        : null,
     nextStealAt: 0,
     wakesAt: -1, // never woke up
     nextWanderAt:
@@ -81,6 +98,16 @@ export function makeEnemy(
     aggroUntil: 0,
     flashUntil: 0,
   };
+}
+
+// a sandworm somewhere far away from (x,y)
+export function makeSandworm(x: number, y: number, rng: () => number): Enemy {
+  const angle = rng() * Math.PI * 2;
+  return makeEnemy(
+    'sandworm',
+    Math.round(x + Math.cos(angle) * WORM_SPAWN_DISTANCE),
+    Math.round(y + Math.sin(angle) * WORM_SPAWN_DISTANCE),
+  );
 }
 
 // `structures` is buildWorldLayers' already-computed list of connected
@@ -101,6 +128,7 @@ export function spawnEnemies(state: GameState, structures: Cell[][]): void {
     }
     if (spot) state.enemies.push(makeEnemy('jerboa', spot.x, spot.y));
   }
+  state.enemies.push(makeSandworm(SPAWN_X, SPAWN_Y, state.rng));
 
   // boulder guardians: a salted RNG stream, independent of both the terrain
   // noise's own seed usage and gameplay's state.rng, matching every other

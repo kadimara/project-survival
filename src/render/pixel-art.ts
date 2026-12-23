@@ -77,8 +77,8 @@ const PALETTES: Record<Light, Record<string, string>> = {
 };
 
 // the display settings, or those for the firelit version of a picture
-type Look = DisplaySettings & { firelit?: boolean };
-const lightOf = (look: Look): Light =>
+export type Look = DisplaySettings & { firelit?: boolean };
+export const lightOf = (look: Look): Light =>
   look.firelit ? 'fire' : look.night ? 'night' : 'day';
 export const palette = (look: Look) => PALETTES[lightOf(look)];
 
@@ -197,7 +197,7 @@ let litCanvas: HTMLCanvasElement | null = null;
 
 // draws a picture and, at night, its firelit colors on top of it wherever
 // firelight reaches (sand and its shadows get their day colors), thinning out dot by dot with the distance to the fire
-function paint(
+export function paint(
   ctx: CanvasRenderingContext2D,
   display: DisplaySettings,
   picture: (display: DisplaySettings) => HTMLCanvasElement,

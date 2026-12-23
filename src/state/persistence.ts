@@ -20,6 +20,7 @@ import type {
   BerryBush,
   Cactus,
   CampfireJob,
+  CarryType,
   Dir,
   DisplaySettings,
   EnemyType,
@@ -37,7 +38,7 @@ import type {
 import { MAP_H, MAP_W, PLAYER_MAX_HP, TICK_MS, TILE } from '../constants';
 import { buildMap, mulberry32, OASIS } from '../worldgen/worldgen';
 import { buildGroundAtlas, buildWorldMapAtlas } from '../render/ground-atlas';
-import { makeEnemy } from '../entities/entities';
+import { makeEnemy, makeSandworm } from '../entities/entities';
 import { makeBerryBushAt, makeCactusAt, makeTreeAt, paintOasis } from './state';
 
 export const SAVE_KEY = 'project-survival-save-v1';
@@ -287,6 +288,7 @@ interface SavedEnemy {
   carrying?: ItemType | null;
   // absent on saves from before stealing had a cooldown
   nextStealAt?: number;
+  eaten?: CarryType[]; // by a sandworm
 }
 
 interface SavedPlayer {
@@ -320,6 +322,7 @@ interface SaveData {
   // loadGame defaults to no jobs in progress
   campfireJobs?: [string, CampfireJob][];
   enemies: SavedEnemy[];
+  hasWorm?: true; // absent on saves from before the sandworm existed
   player: SavedPlayer;
   zoomIndex: number;
 }
@@ -346,7 +349,9 @@ export function saveGame(state: GameState): void {
       home: e.home,
       carrying: e.carrying,
       nextStealAt: e.nextStealAt,
+      eaten: e.worm?.eaten,
     })),
+    hasWorm: true,
     player: {
       tileX: state.player.tileX,
       tileY: state.player.tileY,
@@ -427,7 +432,9 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
   const enemies = data.enemies.map((se) => {
     const e = makeEnemy(
       // for a short while they were saved as 'cockroach'
-      se.type === 'boulderGuardian' ? se.type : 'jerboa',
+      se.type === 'boulderGuardian' || se.type === 'sandworm'
+        ? se.type
+        : 'jerboa',
       se.tileX,
       se.tileY,
       se.home ?? null,
@@ -437,8 +444,12 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
     e.maxHp = se.maxHp;
     e.carrying = se.carrying ?? null;
     e.nextStealAt = se.nextStealAt ?? 0;
+    if (e.worm && se.eaten) e.worm.eaten = se.eaten;
     return e;
   });
+  // saves from before the sandworm existed get one too; a beaten one stays away
+  if (!data.hasWorm)
+    enemies.push(makeSandworm(sp.tileX, sp.tileY, Math.random));
   const state: GameState = {
     refs,
     // old saves predate the tick clock — default to 0, same as a fresh game

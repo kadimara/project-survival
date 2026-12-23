@@ -18,6 +18,7 @@ import {
   TOUCH_MOVE_CANCEL_PX,
   weaponRange,
   WORLD_TILE,
+  WORM_THICKNESS,
 } from './constants';
 import {
   clearAttackTarget,
@@ -26,6 +27,7 @@ import {
   floorAt,
   getHeld,
   isSolid,
+  isUnderSand,
   occupantAt,
   regenerateWorld,
   setAttackTarget,
@@ -462,8 +464,17 @@ export function initColonyGame(): void {
       player.pendingAction = null;
       clearAttackTarget(player);
       if (state.tick >= player.nextMoveAt) tryMove(state, hud, dir, walkableFn);
+    } else if (
+      player.attackTarget &&
+      player.attackTarget.hp > 0 &&
+      player.attackTarget.kind === 'enemy' &&
+      isUnderSand(state, player.attackTarget)
+    ) {
+      clearAttackTarget(player); // the worm got away
+      player.path = [];
     } else if (player.attackTarget && player.attackTarget.hp > 0) {
       const t = player.attackTarget;
+      const thickness = t.kind === 'enemy' && t.worm ? WORM_THICKNESS : 0;
       // a ranged weapon (weaponRange > 1, see WEAPON_DEFS in constants.ts)
       // can attack without closing to adjacency — inRange checks distance
       // plus, beyond melee's exact range of 1, line of sight, so the player
@@ -475,7 +486,7 @@ export function initColonyGame(): void {
           player.tileY,
           t.tileX,
           t.tileY,
-          weaponRange(getHeld(player, player.attackHand ?? 'left')),
+          weaponRange(getHeld(player, player.attackHand ?? 'left')) + thickness,
           (x, y) => isSolid(state, x, y),
         )
       ) {

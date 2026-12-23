@@ -51,7 +51,7 @@ export type CarryType = ObstacleType | ItemType | FloorType;
 // specific boulder-cluster structure (see planGuardianClusters in
 // worldgen.ts) rather than roaming freely — see ENEMY_DEFS in constants.ts
 // for their per-type stats.
-export type EnemyType = 'jerboa' | 'boulderGuardian';
+export type EnemyType = 'jerboa' | 'boulderGuardian' | 'sandworm';
 
 export interface Point {
   x: number;
@@ -168,6 +168,34 @@ export interface Player extends Actor {
   flashUntil: number;
 }
 
+// a sandworm's attack, see systems/worm.ts. (x,y) is where it lands or where
+// the mouth opens, `from` where a jump starts
+export interface WormAttack extends Point {
+  kind: 'jump' | 'mouth';
+  from: Point;
+  startsAt: number; // tick
+  endsAt: number; // tick
+  began: number; // ms, for drawing
+  // things on their way into the mouth, with times in ms, only for drawing
+  caught: (Point & {
+    type: CarryType | 'jerboa';
+    from: number;
+    until: number;
+  })[];
+}
+
+export interface WormState {
+  feet: Point | null; // where the player was last tick
+  heard: Point | null; // the last footstep it heard
+  heardAt: number;
+  deafUntil: number;
+  goal: Point | null;
+  attack: WormAttack | null;
+  round: number; // attacks so far
+  eaten: CarryType[]; // falls out when it dies
+  trail: Point[]; // the last tiles it swam under, for drawing
+}
+
 export interface Enemy extends Actor {
   // discriminant shared with Tree below, so code that can target either
   // (Player.attackTarget, Projectile.target) can branch to the right
@@ -192,6 +220,7 @@ export interface Enemy extends Actor {
   // damageEnemy in systems/combat.ts). Always null for a boulderGuardian,
   // which never forages (foodSenseRadius: 0).
   carrying: ItemType | null;
+  worm: WormState | null; // only for a sandworm
   // tick from which it may steal food again (see STEAL_COOLDOWN_TICKS)
   nextStealAt: number;
   // tick until which a guardian that just woke up is still opening

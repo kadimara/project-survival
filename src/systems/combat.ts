@@ -5,15 +5,19 @@
 // other.
 import type {
   Cactus,
+  CarryType,
   Enemy,
   GameState,
   HudRefs,
+  ItemType,
+  ObstacleType,
   Player,
   Tree,
 } from '../types/types';
 import {
   ENEMY_DEFS,
   HIT_FLASH_MS,
+  ITEM_DEFS,
   PLAYER_ATK_HP_COST,
   PLAYER_MOVE_HP_COST,
   PROJECTILE_TILES_PER_TICK,
@@ -22,14 +26,34 @@ import {
 } from '../constants';
 import {
   clearAttackTarget,
+  occupantAt,
   placeItemNear,
   regenerateWorld,
   setObstacle,
   spawnFloatingText,
   startChase,
+  walkable,
 } from '../state/state';
 import { spawnEnemies } from '../entities/entities';
 import { showToast, updateHud } from '../ui/hud';
+
+// lays things out on the free tiles around a dead worm, nearest first
+function scatter(state: GameState, at: Enemy, things: CarryType[]): void {
+  const left = [...things];
+  for (let r = 0; r <= 8; r++)
+    for (let y = at.tileY - r; y <= at.tileY + r; y++)
+      for (let x = at.tileX - r; x <= at.tileX + r; x++) {
+        const onRing =
+          Math.max(Math.abs(x - at.tileX), Math.abs(y - at.tileY)) === r;
+        if (!left.length) return;
+        if (!onRing || !walkable(state, x, y) || occupantAt(state, x, y))
+          continue;
+        const type = left.shift()!;
+        if (type in ITEM_DEFS)
+          state.items.set(x + ',' + y, { x, y, type: type as ItemType });
+        else setObstacle(state, x, y, type as ObstacleType);
+      }
+}
 
 // enemy dies permanently (no respawn) and drops its item, if any, where it fell
 export function killEnemy(state: GameState, hud: HudRefs, enemy: Enemy): void {
@@ -43,6 +67,7 @@ export function killEnemy(state: GameState, hud: HudRefs, enemy: Enemy): void {
   );
   const { dropItem } = ENEMY_DEFS[enemy.type];
   if (dropItem) placeItemNear(state, enemy.tileX, enemy.tileY, dropItem);
+  if (enemy.worm) scatter(state, enemy, enemy.worm.eaten);
   updateHud(state, hud);
 }
 

@@ -551,6 +551,32 @@ export const GUARDIAN_WAKE_TICKS = 2;
 // it bursts out with one jump at the player, at most this many tiles far
 export const GUARDIAN_JUMP_TILES = 3;
 export const GUARDIAN_JUMP_HEIGHT = 20; // px
+// ---- the sandworm (systems/worm.ts); times in ticks, distances in tiles ----
+export const WORM_SPAWN_DISTANCE = 80; // from the player's start
+export const WORM_ROAM_RADIUS = 100; // around the player
+export const WORM_HEAR_RADIUS = 14;
+export const WORM_FORGET_TICKS = 12; // without hearing a footstep
+export const WORM_CALM_TICKS = 1200; // deaf for the first 5 minutes of a world
+export const WORM_REST_TICKS = 24; // after the mouth
+export const WORM_LOST_TICKS = 480; // after losing the player
+// how far to the side of the player each attack starts
+export const WORM_ATTACK_DISTANCE = { jump: [7, 9], mouth: [4, 5] };
+// shadow on the ground, through the air, sliding back under, sinking
+export const WORM_JUMP = { warn: 2, air: 3, slide: 8, sink: 2 };
+export const WORM_JUMP_RADIUS = 2;
+// opening, pulling (at `least` this long when a stone shuts it), closing
+export const WORM_MOUTH = {
+  open: 4,
+  pull: 24,
+  least: 8,
+  shut: 2,
+  reach: 7,
+  radius: 2,
+};
+// the worm is so thick that a weapon reaches it from further away
+export const WORM_THICKNESS = 2;
+export const WORM_TREASURE: ItemType[] = ['ingot', 'ingot', 'ingot'];
+
 export const ENEMY_DEFS: Record<
   EnemyType,
   {
@@ -641,6 +667,25 @@ export const ENEMY_DEFS: Record<
     dropItem: null, // made of stone
     colors: { primary: '#5f5853', secondary: '#2a1f24' },
     inset: 3,
+  },
+  // the boss: one per world. It has its own behavior in systems/worm.ts and
+  // its own drawing in render/worm-art.ts, so most of this is unused
+  sandworm: {
+    maxHp: 60,
+    atkDamage: 30,
+    atkCooldownTicks: 0,
+    aggroRadius: 0,
+    wanderRadius: 0,
+    wanderMinMs: 0,
+    wanderMaxMs: 0,
+    leashRadius: Infinity,
+    fleesOnSight: false,
+    fleeRadius: 0,
+    foodSenseRadius: 0,
+    hopHeight: 0,
+    dropItem: null, // it drops what it has eaten
+    colors: { primary: '#69422a', secondary: '#2a1f24' },
+    inset: 0,
   },
 };
 

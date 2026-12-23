@@ -2,12 +2,14 @@
 // GameState and draws it using the low-level primitives in rendering.ts —
 // no game logic lives here, only presentation.
 import type {
+  Cactus,
   CarryType,
   Dir,
   Enemy,
   GameState,
   Hand,
   Point,
+  Tree,
 } from '../types/types';
 import {
   carryColor,
@@ -27,6 +29,7 @@ import {
   WAKE_FADE_MS,
   WAKE_MAX_ALPHA,
   WORLD_TILE,
+  WORM_THICKNESS,
 } from '../constants';
 import { getClampedCamX, getClampedCamY } from './camera';
 import {
@@ -34,6 +37,7 @@ import {
   floorAt,
   getHeld,
   isDormant,
+  isUnderSand,
   obstacleAt,
 } from '../state/state';
 import { patchGroundAtlasTile, patchWorldMapAtlasTile } from './ground-atlas';
@@ -64,6 +68,7 @@ import {
   type Fire,
 } from './pixel-art';
 import type { SpriteName } from './sprites';
+import { drawWormBody, drawWormGround, drawWormWarning } from './worm-art';
 import { DIRT, OASIS } from '../worldgen/worldgen';
 
 // per-tile pseudo-random phase so several furnaces/campfires don't flicker
@@ -463,6 +468,27 @@ export function render(state: GameState, now: number): void {
       );
   }
 
+  const worm = state.enemies.find((e) => e.worm);
+  if (worm) {
+    drawWormGround(ctx, state, worm, camX, camY, now, lit);
+    for (const { type, x, y, from, until } of worm.worm!.attack?.caught ?? []) {
+      const t = (now - from) / (until - from);
+      if (t >= 1) continue;
+      const { x: toX, y: toY } = worm.worm!.attack!;
+      const at = (a: number, b: number) => (a + (b - a) * t * t) * TILE;
+      const sx = at(x, toX) - camX,
+        sy = at(y, toY) - camY;
+      if (pixelArt) drawSprite(ctx, display, type as SpriteName, sx, sy, lit);
+      else {
+        ctx.fillStyle =
+          type === 'jerboa'
+            ? ENEMY_DEFS.jerboa.colors.primary
+            : carryColor(type);
+        ctx.fillRect(sx + 4, sy + 4, TILE - 8, TILE - 8);
+      }
+    }
+  }
+
   for (const item of state.items.values()) {
     const sx = item.x * TILE - camX,
       sy = item.y * TILE - camY;
@@ -521,6 +547,14 @@ export function render(state: GameState, now: number): void {
 
   for (const enemy of state.enemies) {
     if (isDormant(enemy)) continue; // part of the ground
+    if (enemy.worm) {
+      if (enemy.worm.attack?.kind === 'jump')
+        layered.push({
+          y: enemy.py,
+          draw: () => drawWormBody(ctx, state, enemy, camX, camY, now, lit),
+        });
+      continue;
+    }
     const sx = snap(ctx, enemy.px) - camX,
       sy = snap(ctx, enemy.py) - camY;
     if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
@@ -542,7 +576,9 @@ export function render(state: GameState, now: number): void {
           drawActor(
             ctx,
             display,
-            enemy.type === 'jerboa' ? JERBOA_VIEW[enemy.dir] : enemy.type,
+            enemy.type === 'jerboa'
+              ? JERBOA_VIEW[enemy.dir]
+              : 'boulderGuardian',
             sx,
             sy,
             enemy.dir,
@@ -705,6 +741,18 @@ export function render(state: GameState, now: number): void {
   if (display.night && (display.lighting || !pixelArt))
     drawDarkness(state, camX, camY);
 
+  if (worm) {
+    drawWormWarning(ctx, state, worm, camX, camY, now);
+    if (worm.hp < worm.maxHp && !isUnderSand(state, worm))
+      drawHpBar(
+        ctx,
+        TILE * 4,
+        worm.px - camX - TILE * 1.5,
+        worm.py - camY + TILE * 3.5,
+        worm.hp / worm.maxHp,
+      );
+  }
+
   // a guardian's eyes glow in the dark
   if (pixelArt && display.night && display.lighting)
     for (const enemy of state.enemies)
@@ -725,12 +773,18 @@ export function render(state: GameState, now: number): void {
 
   // squares show what a click would do and what the player is busy with
   const { hoveredTile: hovered, player: me } = state;
-  const square = (px: number, py: number) =>
+  const square = (px: number, py: number, wider = 0) =>
     ctx.strokeRect(
-      snap(ctx, px) - camX + 0.5,
-      snap(ctx, py) - camY + 0.5,
-      TILE - 1,
-      TILE - 1,
+      snap(ctx, px) - camX + 0.5 - wider,
+      snap(ctx, py) - camY + 0.5 - wider,
+      TILE - 1 + wider * 2,
+      TILE - 1 + wider * 2,
+    );
+  const aim = (target: Enemy | Tree | Cactus) =>
+    square(
+      target.px,
+      target.py,
+      target.kind === 'enemy' && target.worm ? WORM_THICKNESS * TILE : 0,
     );
   const hoveredKey = hovered && hovered.x + ',' + hovered.y;
   const enemy = hovered && enemyAtClick(state, hovered.x, hovered.y);
@@ -754,8 +808,8 @@ export function render(state: GameState, now: number): void {
     square(me.pendingAction.x * TILE, me.pendingAction.y * TILE);
   // red: hit
   ctx.strokeStyle = pixelArt ? slots['e'] : '#e05c5c';
-  if (aimedAt) square(aimedAt.px, aimedAt.py);
-  if (me.attackTarget) square(me.attackTarget.px, me.attackTarget.py);
+  if (aimedAt) aim(aimedAt);
+  if (me.attackTarget) aim(me.attackTarget);
 
   for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
     const ft = state.floatingTexts[i];
