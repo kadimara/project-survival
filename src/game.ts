@@ -179,6 +179,7 @@ export function initColonyGame(): void {
     groundAtlasCtx,
     worldAtlas,
     worldAtlasCtx,
+    disguised: new Set(),
   };
   const loaded = loadGame(refs);
   const state = loaded ?? createGameState(refs, spawnEnemies);

@@ -30,8 +30,10 @@ import {
   CACTUS_PLACEMENT_SALT,
   CACTUS_SPAWN_CHANCE,
   CACTUS_SPAWN_SAFETY_R,
+  ENEMY_LOSE_AGGRO_MS,
   FLOOR_DEFS,
   FOOTPRINT_MAX,
+  GUARDIAN_WAKE_TICKS,
   INITIAL_SEED,
   MAP_H,
   MAP_W,
@@ -329,6 +331,21 @@ export function enemyAtClick(
     alive.find((e) => e.tileX === x && e.tileY === y) ??
     alive.find((e) => e.moving && e.fromX === x && e.fromY === y)
   );
+}
+
+// a guardian asleep at home, which looks like a rock
+export const isDormant = (enemy: Enemy): boolean =>
+  enemy.state === 'wander' &&
+  !enemy.moving &&
+  enemy.tileX === enemy.home?.x &&
+  enemy.tileY === enemy.home.y;
+
+// makes an enemy go after the player; a sleeping guardian opens up first
+export function startChase(state: GameState, enemy: Enemy, now: number): void {
+  if (isDormant(enemy)) enemy.wakesAt = state.tick + GUARDIAN_WAKE_TICKS;
+  enemy.target = state.player;
+  enemy.state = 'chase';
+  enemy.aggroUntil = now + ENEMY_LOSE_AGGRO_MS;
 }
 
 export function isPlayerAt(state: GameState, x: number, y: number): boolean {

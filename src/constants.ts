@@ -546,6 +546,8 @@ export const ENEMY_SPAWN_MIN_DIST = 10; // keep initial spawns away from the pla
 // or false) for a type that doesn't use them, rather than omitted, so every
 // entry has the same shape. First-pass balance numbers throughout, easy to
 // retune.
+// how long a sleeping guardian takes to open up before it can move or attack
+export const GUARDIAN_WAKE_TICKS = 2;
 export const ENEMY_DEFS: Record<
   EnemyType,
   {
@@ -613,22 +615,19 @@ export const ENEMY_DEFS: Record<
     colors: { primary: '#9c8465', secondary: '#5e4b34' },
     inset: 5,
   },
-  // lives in and defends a specific boulder-cluster structure (see
+  // lives in a specific boulder-cluster structure (see
   // planGuardianClusters/findClusterBorderTiles in worldgen.ts and
-  // spawnEnemies in entities/entities.ts) rather than roaming the open
-  // desert — weak (low hp/damage) but scurries around its home tile on a
-  // fast cadence within a small radius, and gives up a chase (leashRadius)
-  // well before it would ever be pulled far from its rocks. Shape:
-  // wanderRadius < aggroRadius < leashRadius, so a chase pulls it past its
-  // own sight range before breaking off — meant to feel like a real chase,
-  // not an instant snap-back. Never flees or forages — all four
-  // jerboa-specific fields are off.
+  // spawnEnemies in entities/entities.ts). It sleeps on its home tile,
+  // looking just like the rocks around it (see isDormant in state/state.ts),
+  // until the player comes close or hits it. Then it opens up, chases, gives
+  // up at leashRadius, and walks home (wanderRadius 0) to sleep again. Never
+  // flees or forages — all four jerboa-specific fields are off.
   boulderGuardian: {
     maxHp: 5,
     atkDamage: 1,
     atkCooldownTicks: 2,
-    aggroRadius: 4,
-    wanderRadius: 2,
+    aggroRadius: 2,
+    wanderRadius: 0,
     wanderMinMs: 800,
     wanderMaxMs: 1800,
     leashRadius: 6,
@@ -637,7 +636,7 @@ export const ENEMY_DEFS: Record<
     foodSenseRadius: 0,
     hopHeight: 0,
     dropItem: 'rawMeat',
-    colors: { primary: '#9c8465', secondary: '#5e4b34' },
+    colors: { primary: '#5f5853', secondary: '#2a1f24' },
     inset: 3,
   },
 };

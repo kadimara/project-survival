@@ -199,6 +199,24 @@ describe('damageEnemy', () => {
     expect(enemy.flashUntil).toBe(1000 + HIT_FLASH_MS);
   });
 
+  it('wakes a sleeping guardian, but does not turn a jerboa on the player', () => {
+    const state = createTestGameState();
+    const guardian = createTestEnemy(10, 10, {
+      type: 'boulderGuardian',
+      home: { x: 10, y: 10 },
+    });
+    const jerboa = createTestEnemy(20, 20);
+    state.enemies.push(guardian, jerboa);
+
+    damageEnemy(state, createTestHudRefs(), guardian, 1, 1000);
+    damageEnemy(state, createTestHudRefs(), jerboa, 1, 1000);
+
+    expect(guardian.state).toBe('chase');
+    expect(guardian.target).toBe(state.player);
+    expect(guardian.wakesAt).toBeGreaterThan(state.tick);
+    expect(jerboa.state).toBe('wander');
+  });
+
   it('pushes a damage floating text at the enemy tile', () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();

@@ -64,6 +64,7 @@ function patchBlockyTile(
   const sx = x * TILE,
     sy = y * TILE;
   const ctx = refs.groundAtlasCtx;
+  if (refs.disguised.has(x + ',' + y)) type = 'stone';
   const floorType = floor.get(x + ',' + y);
   if (floorType) {
     // flat, borderless floor fill is the base here — an obstacle sitting on

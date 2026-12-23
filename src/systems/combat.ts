@@ -26,6 +26,7 @@ import {
   regenerateWorld,
   setObstacle,
   spawnFloatingText,
+  startChase,
 } from '../state/state';
 import { spawnEnemies } from '../entities/entities';
 import { showToast, updateHud } from '../ui/hud';
@@ -112,6 +113,8 @@ export function damageEnemy(
     enemy.hp = 0;
     if (state.player.attackTarget === enemy) clearAttackTarget(state.player);
     killEnemy(state, hud, enemy);
+  } else if (!ENEMY_DEFS[enemy.type].fleesOnSight) {
+    startChase(state, enemy, now);
   }
 }
 

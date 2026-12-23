@@ -4,13 +4,18 @@
 import type { Enemy, GameState, HudRefs, Item, Player } from '../types/types';
 import {
   ENEMY_DEFS,
-  ENEMY_LOSE_AGGRO_MS,
   ENEMY_REPATH_MS,
   FOOD_HEAL_AMOUNTS,
   HIT_FLASH_MS,
   STEAL_COOLDOWN_TICKS,
 } from '../constants';
-import { isSolid, itemAt, spawnFloatingText, takeItem } from '../state/state';
+import {
+  isSolid,
+  itemAt,
+  spawnFloatingText,
+  startChase,
+  takeItem,
+} from '../state/state';
 import { dirBetween, startStep } from '../entities/entities';
 import {
   bfsToAdjacent,
@@ -177,9 +182,10 @@ export function updateEnemy(
     ? null
     : findNearestTarget(state, enemy.tileX, enemy.tileY, def.aggroRadius);
   if (sighted) {
-    enemy.target = sighted;
-    enemy.state = def.fleesOnSight ? 'flee' : 'chase';
-    enemy.aggroUntil = now + ENEMY_LOSE_AGGRO_MS;
+    if (def.fleesOnSight) {
+      enemy.target = sighted;
+      enemy.state = 'flee';
+    } else startChase(state, enemy, now);
   } else if (enemy.state === 'chase' && now > enemy.aggroUntil) {
     enemy.state = 'wander';
     enemy.target = null;
@@ -216,6 +222,8 @@ export function updateEnemy(
       enemy.nextWanderAt = now + 300;
     }
   }
+
+  if (state.tick < enemy.wakesAt) return; // still opening up
 
   if (enemy.state === 'chase' && enemy.target) {
     const pos = { x: enemy.target.tileX, y: enemy.target.tileY };

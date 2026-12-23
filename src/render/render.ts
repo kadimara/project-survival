@@ -22,7 +22,14 @@ import {
   WORLD_TILE,
 } from '../constants';
 import { getClampedCamX, getClampedCamY } from './camera';
-import { enemyAtClick, floorAt, getHeld, obstacleAt } from '../state/state';
+import {
+  enemyAtClick,
+  floorAt,
+  getHeld,
+  isDormant,
+  obstacleAt,
+} from '../state/state';
+import { patchGroundAtlasTile } from './ground-atlas';
 import {
   COLORS,
   drawBowIcon,
@@ -200,7 +207,7 @@ export function renderWorldMap(state: GameState): void {
     );
   }
   for (const en of state.enemies) {
-    if (en.hp <= 0) continue;
+    if (en.hp <= 0 || isDormant(en)) continue;
     drawMarker(
       en.tileX,
       en.tileY,
@@ -214,7 +221,21 @@ export function renderWorldMap(state: GameState): void {
   );
 }
 
+// repaints the ground where a guardian fell asleep as a rock or woke up
+function updateDisguises({ refs, map, floor, obstacles, enemies }: GameState) {
+  const before = refs.disguised;
+  refs.disguised = new Set(
+    enemies.filter(isDormant).map((e) => e.tileX + ',' + e.tileY),
+  );
+  for (const key of new Set([...before, ...refs.disguised])) {
+    if (before.has(key) && refs.disguised.has(key)) continue;
+    const [x, y] = key.split(',').map(Number);
+    patchGroundAtlasTile(refs, map, floor, obstacles, x, y);
+  }
+}
+
 export function render(state: GameState, now: number): void {
+  updateDisguises(state);
   const { ctx, display } = state.refs;
   const viewW = state.VP_W * TILE,
     viewH = state.VP_H * TILE;
@@ -467,6 +488,7 @@ export function render(state: GameState, now: number): void {
   };
 
   for (const enemy of state.enemies) {
+    if (isDormant(enemy)) continue; // part of the ground
     const sx = snap(ctx, enemy.px) - camX,
       sy = snap(ctx, enemy.py) - camY;
     if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
@@ -491,7 +513,7 @@ export function render(state: GameState, now: number): void {
           drawActor(
             ctx,
             display,
-            enemy.type,
+            state.tick < enemy.wakesAt ? 'guardianWaking' : enemy.type,
             sx,
             sy,
             enemy.dir,
@@ -648,8 +670,23 @@ export function render(state: GameState, now: number): void {
   if (display.night && (display.lighting || !pixelArt))
     drawDarkness(state, camX, camY);
 
+  // a guardian's eyes and mouth glow in the dark
+  if (pixelArt && display.night && display.lighting)
+    for (const enemy of state.enemies)
+      if (enemy.type === 'boulderGuardian' && !isDormant(enemy))
+        drawSprite(
+          ctx,
+          display,
+          state.tick < enemy.wakesAt ? 'guardianWaking' : enemy.type,
+          enemy.px - camX,
+          enemy.py - camY + (inWater(enemy) ? WATER_DEPTH : 0),
+          lit,
+          { flip: enemy.dir === 'left', glow: true },
+        );
+
   const hovered: Point | null = state.hoveredTile;
-  const aimedAt = hovered && enemyAtClick(state, hovered.x, hovered.y);
+  const pointedAt = hovered && enemyAtClick(state, hovered.x, hovered.y);
+  const aimedAt = pointedAt && !isDormant(pointedAt) ? pointedAt : null;
   // red: the enemy a click would attack, and the one being attacked
   ctx.lineWidth = 1;
   ctx.strokeStyle = pixelArt ? slots['e'] : '#e05c5c';
@@ -672,7 +709,9 @@ export function render(state: GameState, now: number): void {
   ) {
     const hx = hovered.x * TILE - camX,
       hy = hovered.y * TILE - camY;
-    const hoveredType = obstacleAt(state, hovered.x, hovered.y);
+    const hoveredType = pointedAt
+      ? 'stone' // a sleeping guardian
+      : obstacleAt(state, hovered.x, hovered.y);
     ctx.strokeStyle = pixelArt
       ? slots[5]
       : hoveredType

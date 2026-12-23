@@ -138,12 +138,17 @@ const FLAMES = ['e', 'f', 'y', '5'];
 export function spriteCanvas(
   display: DisplaySettings,
   name: SpriteName,
-  { flash = false, flicker = false } = {},
+  { flash = false, flicker = false, glow = false } = {},
 ): HTMLCanvasElement {
   const rows = SPRITES[name];
-  const key = name + (flash ? ' flash' : '') + (flicker ? ' flicker' : '');
+  const key =
+    name +
+    (flash ? ' flash' : '') +
+    (flicker ? ' flicker' : '') +
+    (glow ? ' glow' : '');
   return bake(display, key, rows[0].length, rows.length, (x, y) => {
     const slot = rows[y][x];
+    if (glow) return slot === 'e' ? 'e' : '.'; // just the red parts
     if (flash && slot !== '.') return '5';
     // mirrors just the flames, so a fire flickers but its stones stay put
     const mirrored = rows[y][rows[y].length - 1 - x];
@@ -263,13 +268,13 @@ export function drawSprite(
   sx: number,
   sy: number,
   fires: Fire[],
-  { flip = false, flash = false, flicker = false } = {},
+  { flip = false, flash = false, flicker = false, glow = false } = {},
 ): void {
   const rows = SPRITES[name];
   paint(
     ctx,
     display,
-    (d) => spriteCanvas(d, name, { flash, flicker }),
+    (d) => spriteCanvas(d, name, { flash, flicker, glow }),
     snap(ctx, sx) + (TILE - rows[0].length) / 2,
     snap(ctx, sy) + TILE - rows.length,
     fires,
@@ -562,7 +567,8 @@ function paintGround(
   y1: number,
 ): void {
   const { groundAtlasCtx: ctx, display } = refs;
-  const at = (x: number, y: number) => obstacles.get(x + ',' + y);
+  const at = (x: number, y: number) =>
+    refs.disguised.has(x + ',' + y) ? 'stone' : obstacles.get(x + ',' + y);
   const fires: Fire[] = [];
   const eachTile = (margin: number, visit: (x: number, y: number) => void) => {
     for (

@@ -8,10 +8,11 @@ import {
   BERRY_BUSH_GROW_TICKS,
   ENEMY_DEFS,
   FOOD_HEAL_AMOUNTS,
+  GUARDIAN_WAKE_TICKS,
   STEAL_COOLDOWN_TICKS,
   TICK_MS,
 } from '../constants';
-import { walkable } from '../state/state';
+import { isDormant, walkable } from '../state/state';
 import { updateEnemy } from './ai';
 
 const alwaysWalkable = () => true;
@@ -78,7 +79,7 @@ describe('updateEnemy: leash', () => {
       state: 'chase',
     });
     state.player.tileX = 21;
-    state.player.tileY = 0; // adjacent, well within aggroRadius (4) — still sighted
+    state.player.tileY = 0; // adjacent, well within aggroRadius (2) — still sighted
 
     updateEnemy(state, hud, guardian, 1000, alwaysWalkable);
 
@@ -120,8 +121,8 @@ describe('updateEnemy: leash', () => {
       type: 'boulderGuardian',
       home: { x: 19, y: 0 }, // 1 tile away — well within leashRadius (6)
     });
-    state.player.tileX = 23;
-    state.player.tileY = 0; // 3 tiles away — within aggroRadius (4), not adjacent
+    state.player.tileX = 22;
+    state.player.tileY = 0; // 2 tiles away — within aggroRadius (2), not adjacent
 
     updateEnemy(state, hud, guardian, 1000, alwaysWalkable);
 
@@ -136,6 +137,7 @@ describe('updateEnemy: per-type stats', () => {
     const hud = createTestHudRefs();
     const guardian = createTestEnemy(5, 5, {
       type: 'boulderGuardian',
+      state: 'chase', // already awake
       home: { x: 5, y: 5 },
     });
     state.player.tileX = 6;
@@ -342,5 +344,54 @@ describe('updateEnemy: mid-move (tick-based)', () => {
       hpBefore - ENEMY_DEFS.boulderGuardian.atkDamage,
     );
     expect(guardian.moving).toBe(true); // animation state is untouched by this function
+  });
+});
+
+describe('updateEnemy: sleeping guardian', () => {
+  const setup = (playerX: number) => {
+    const state = createTestGameState();
+    const guardian = createTestEnemy(10, 10, {
+      type: 'boulderGuardian',
+      home: { x: 10, y: 10 },
+      nextWanderAt: 0,
+    });
+    state.enemies.push(guardian);
+    state.player.tileX = playerX;
+    state.player.tileY = 10;
+    const tick = (now: number) => {
+      state.tick++;
+      updateEnemy(state, createTestHudRefs(), guardian, now, alwaysWalkable);
+    };
+    return { state, guardian, tick };
+  };
+  const { aggroRadius } = ENEMY_DEFS.boulderGuardian;
+
+  it('stays asleep at home while the player is not close', () => {
+    const { guardian, tick } = setup(10 + aggroRadius + 1);
+    for (let i = 1; i <= 20; i++) tick(i * 1000);
+    expect(isDormant(guardian)).toBe(true);
+  });
+
+  it('opens up first when the player comes close, then attacks', () => {
+    const { state, guardian, tick } = setup(11);
+    const hp = state.player.hp;
+    for (let i = 1; i <= GUARDIAN_WAKE_TICKS; i++) {
+      tick(i * 250);
+      expect(isDormant(guardian)).toBe(false);
+      expect(state.player.hp).toBe(hp);
+    }
+    tick(2000);
+    expect(state.player.hp).toBeLessThan(hp);
+  });
+
+  it('falls asleep again once it is back home', () => {
+    const { state, guardian, tick } = setup(100);
+    guardian.tileX = 13;
+    for (let i = 1; i <= 10 && !isDormant(guardian); i++) {
+      tick(i * 5000);
+      guardian.moving = false; // the frame loop ends each step
+    }
+    expect(isDormant(guardian)).toBe(true);
+    expect(state.player.hp).toBe(state.player.maxHp);
   });
 });

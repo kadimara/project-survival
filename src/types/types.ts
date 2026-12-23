@@ -194,6 +194,8 @@ export interface Enemy extends Actor {
   carrying: ItemType | null;
   // tick from which it may steal food again (see STEAL_COOLDOWN_TICKS)
   nextStealAt: number;
+  // tick until which a guardian that just woke up is still opening
+  wakesAt: number;
   nextWanderAt: number;
   nextRepathAt: number;
   // tick count (state.tick), same as Player.nextAttackAt above
@@ -289,6 +291,8 @@ export interface GameRefs {
   groundAtlasCtx: CanvasRenderingContext2D;
   worldAtlas: HTMLCanvasElement;
   worldAtlasCtx: CanvasRenderingContext2D;
+  // tiles ("x,y") with a sleeping guardian, painted on the ground as stone
+  disguised: Set<string>;
 }
 
 // DOM element refs for the HUD stat bar and the world-map overlay
