@@ -188,9 +188,29 @@ it('goes deeper once it hears someone, well before it attacks', () => {
   }
   expect(attacks).toBeGreaterThan(5);
   putPlayer(X - 60, Y); // lost: its trail shows again
+  vi.spyOn(Math, 'random').mockReturnValue(0.5); // no sinking just for fun
   tick(WORM_CHARGE.warn + WORM_CHARGE.run + WORM_FORGET_TICKS + 2);
   expect(worm.worm!.heard).toBeNull();
   expect(worm.worm!.sankAt).toBeNull();
+});
+
+it('also goes out of sight now and then while it just roams', () => {
+  const w = worm.worm!;
+  w.deafUntil = Infinity;
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  const roam = (chance: number, ticks: number) => {
+    random.mockReturnValueOnce(chance);
+    w.goal = { x: X + 60, y: Y };
+    tick(ticks);
+  };
+  roam(0.5, 5);
+  expect(w.sankAt).toBeNull();
+  roam(0, WORM_HIDE_TICKS);
+  expect(w.sankAt).not.toBeNull();
+  roam(0, 1);
+  expect(w.sankAt).toBeNull();
+  expect(w.trail).toHaveLength(1);
+  expect(w.attack).toBeNull();
 });
 
 it('attacks a player who never stops walking', () => {

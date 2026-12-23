@@ -196,7 +196,7 @@ export interface WormState {
   round: number; // attacks so far
   eaten: CarryType[]; // falls out when it dies
   trail: Point[]; // the last tiles it swam under, for drawing
-  sankAt: number | null; // ms, when it went deeper to hunt; null while its trail shows
+  sankAt: number | null; // ms, when it went deeper; null while its trail shows
 }
 
 export interface Enemy extends Actor {

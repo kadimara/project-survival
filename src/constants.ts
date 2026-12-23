@@ -563,6 +563,8 @@ export const WORM_REST_TICKS = 24; // after an attack
 // it stays out of sight for at least HIDE ticks (the sinking included) before it attacks
 export const WORM_SINK_TICKS = 3;
 export const WORM_HIDE_TICKS = 8;
+// chance per tick that it does so while it just roams, and that it comes back up
+export const WORM_ROAM_SINK_CHANCE = 1 / 32;
 export const WORM_LOST_TICKS = 480; // after losing the player
 // how close it swims up before each attack; the mouth then opens right under
 // the player

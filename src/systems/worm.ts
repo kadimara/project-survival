@@ -27,6 +27,7 @@ import {
   WORM_MOUTH,
   WORM_REST_TICKS,
   WORM_ROAM_RADIUS,
+  WORM_ROAM_SINK_CHANCE,
 } from '../constants';
 import { dirBetween, startStep } from '../entities/entities';
 import {
@@ -475,6 +476,12 @@ function attackFrom(
   return true;
 }
 
+// its trail shows again, a new one from here on
+function comeUp(w: WormState): void {
+  w.sankAt = null;
+  w.trail = [];
+}
+
 export function updateWorm(
   state: GameState,
   hud: HudRefs,
@@ -515,12 +522,16 @@ export function updateWorm(
 
   if (w.heard && tick - w.heardAt > WORM_FORGET_TICKS) {
     w.deafUntil = tick + WORM_LOST_TICKS;
-    if (w.sankAt !== null) w.trail = []; // it comes back up with a new one
-    w.sankAt = null;
+    if (w.sankAt !== null) comeUp(w);
     w.heard = null;
     w.goal = null;
   }
   if (w.heard) return hunt(state, worm, w.heard, now);
+  // now and then it goes out of sight, just to scare the player
+  if (Math.random() < WORM_ROAM_SINK_CHANCE) {
+    if (w.sankAt === null) w.sankAt = now;
+    else if (now - w.sankAt >= WORM_HIDE_TICKS * TICK_MS) comeUp(w);
+  }
   if (!w.goal || distance(ears, w.goal) === 0) w.goal = roamGoal(state);
   swim(state, worm, w.goal, 1);
 }
