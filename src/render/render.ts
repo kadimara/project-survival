@@ -19,7 +19,6 @@ import {
   ITEM_DEFS,
   MAP_H,
   MAP_W,
-  OBSTACLE_DEFS,
   PLAYER_COLOR,
   PLAYER_EDGE,
   PLAYER_INSET,
@@ -711,21 +710,24 @@ export function render(state: GameState, now: number): void {
           { flip: enemy.dir === 'left', glow: true },
         );
 
-  const hovered: Point | null = state.hoveredTile;
-  const pointedAt = hovered && enemyAtClick(state, hovered.x, hovered.y);
-  const aimedAt = pointedAt && !isDormant(pointedAt) ? pointedAt : null;
-  // red: the enemy a click would attack, and the one being attacked
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = pixelArt ? slots['e'] : '#e05c5c';
-  for (const enemy of state.enemies) {
-    if (enemy !== aimedAt && enemy !== state.player.attackTarget) continue;
+  // squares show what a click would do and what the player is busy with
+  const { hoveredTile: hovered, player: me } = state;
+  const square = (px: number, py: number) =>
     ctx.strokeRect(
-      snap(ctx, enemy.px) - camX + 0.5,
-      snap(ctx, enemy.py) - camY + 0.5,
+      snap(ctx, px) - camX + 0.5,
+      snap(ctx, py) - camY + 0.5,
       TILE - 1,
       TILE - 1,
     );
-  }
+  const hoveredKey = hovered && hovered.x + ',' + hovered.y;
+  const enemy = hovered && enemyAtClick(state, hovered.x, hovered.y);
+  const aimedAt = enemy
+    ? !isDormant(enemy) && enemy // asleep it has to pass for a rock
+    : hoveredKey &&
+      (state.trees.get(hoveredKey) ?? state.cacti.get(hoveredKey));
+  ctx.lineWidth = 1;
+  // white: pick up, put down or walk
+  ctx.strokeStyle = pixelArt ? slots[5] : '#ffffff';
   if (
     hovered &&
     !aimedAt &&
@@ -733,19 +735,14 @@ export function render(state: GameState, now: number): void {
     hovered.y >= 0 &&
     hovered.x < MAP_W &&
     hovered.y < MAP_H
-  ) {
-    const hx = hovered.x * TILE - camX,
-      hy = hovered.y * TILE - camY;
-    const hoveredType = pointedAt
-      ? 'stone' // a sleeping guardian
-      : obstacleAt(state, hovered.x, hovered.y);
-    ctx.strokeStyle = pixelArt
-      ? slots[5]
-      : hoveredType
-        ? OBSTACLE_DEFS[hoveredType].colors.primary
-        : '#ffffff';
-    ctx.strokeRect(hx + 0.5, hy + 0.5, TILE - 1, TILE - 1);
-  }
+  )
+    square(hovered.x * TILE, hovered.y * TILE);
+  if (me.pendingAction)
+    square(me.pendingAction.x * TILE, me.pendingAction.y * TILE);
+  // red: hit
+  ctx.strokeStyle = pixelArt ? slots['e'] : '#e05c5c';
+  if (aimedAt) square(aimedAt.px, aimedAt.py);
+  if (me.attackTarget) square(me.attackTarget.px, me.attackTarget.py);
 
   for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
     const ft = state.floatingTexts[i];
