@@ -160,6 +160,25 @@ describe('attemptPlayerAttack', () => {
     expect(state.player.hp).toBe(hpBefore - PLAYER_ATK_HP_COST);
   });
 
+  it('uses the only weapon, whichever hand attacks', () => {
+    for (const [attackHand, heldLeft, heldRight] of [
+      ['left', null, 'bow'],
+      ['left', 'stone', 'bow'],
+      ['right', 'bow', 'meat'],
+    ] as const) {
+      const state = createTestGameState();
+      const enemy = createTestEnemy(10, 10);
+      Object.assign(state.player, {
+        attackTarget: enemy,
+        attackHand,
+        heldLeft,
+        heldRight,
+      });
+      attemptPlayerAttack(state, createTestHudRefs(), 1000);
+      expect(state.projectiles).toHaveLength(1);
+    }
+  });
+
   it("uses the right hand's weapon when the attack was initiated with the right hand", () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();

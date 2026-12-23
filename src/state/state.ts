@@ -63,6 +63,7 @@ import {
   WORM_CHARGE,
   WORM_HUNT_SPEED,
   WORM_MOUTH,
+  WEAPON_DEFS,
 } from '../constants';
 import {
   buildCactusScatter,
@@ -458,6 +459,14 @@ export function isPlayerAt(state: GameState, x: number, y: number): boolean {
 // symmetric across player-actions.ts/render.ts/hud.ts/game.ts
 export function getHeld(player: Player, hand: Hand): CarryType | null {
   return hand === 'left' ? player.heldLeft : player.heldRight;
+}
+
+// what the player attacks with: the weapon in the hand that clicked, or else
+// the one in the other hand
+export function attackWith(player: Player): CarryType | null {
+  const { heldLeft: left, heldRight: right, attackHand } = player;
+  const [own, other] = attackHand === 'right' ? [right, left] : [left, right];
+  return [own, other].find((held) => held && held in WEAPON_DEFS) ?? own;
 }
 
 export function setHeld(

@@ -30,6 +30,7 @@ import {
   WEAPON_DEFS,
 } from '../constants';
 import {
+  attackWith,
   clearAttackTarget,
   floorAt,
   getHeld,
@@ -497,12 +498,7 @@ export function attemptPlayerAttack(
   const { player } = state;
   const t = player.attackTarget;
   if (!t || t.hp <= 0) return;
-  // which hand initiated this attack — set alongside attackTarget by
-  // setAttackTarget (state/state.ts) when the player clicked the target;
-  // defaults to 'left' as a defensive fallback, though attackHand should
-  // always be non-null whenever attackTarget is
-  const hand = player.attackHand ?? 'left';
-  const held = getHeld(player, hand);
+  const held = attackWith(player);
   // a weapon in-hand (see WEAPON_DEFS in constants.ts) overrides the
   // unarmed damage/cooldown; anything else held (or nothing) attacks unarmed
   const weapon = held ? WEAPON_DEFS[held as ItemType] : undefined;

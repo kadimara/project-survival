@@ -21,6 +21,7 @@ import {
   WORM_THICKNESS,
 } from './constants';
 import {
+  attackWith,
   clearAttackTarget,
   createGameState,
   enemyAtClick,
@@ -491,7 +492,7 @@ export function initColonyGame(): void {
           player.tileY,
           at.x,
           at.y,
-          weaponRange(getHeld(player, player.attackHand ?? 'left')) + thickness,
+          weaponRange(attackWith(player)) + thickness,
           (x, y) => isSolid(state, x, y),
         )
       ) {
