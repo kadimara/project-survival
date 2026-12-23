@@ -32,6 +32,17 @@ You are a scavenger whose ship crashed in a sandstorm. You need parts to repair 
 
 The ship that drops off exiles crashes with you on board. Or you find the wreck of an older one and repair it to escape.
 
+## Pillars
+
+Every new idea should fit these four.
+
+1. **Every biome has a danger.** Its own one, that you wake up by what you do there. There is always a sign you can learn to read. In the dunes a worm hears your footsteps; at the boulders a "rock" wakes up when you come close. (Both built)
+2. **Everything useful has a risk.** You have to explore for resources, and that is never completely safe.
+3. **Two hands, no backpack.** What you own lies in the world. Every trip is a choice: a weapon, food or loot?
+4. **Nothing is locked.** See the main rule below.
+
+For every new biome, first answer: what does the player do here that wakes up the danger?
+
 ## Game loop
 
 1. **Survive:** find food, set up a camp, craft the basics. (Built)
