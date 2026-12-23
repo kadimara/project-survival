@@ -441,8 +441,9 @@ export function trySelectPickup(
   }
 }
 
-// what's in hand only goes down where the player stands, or onto something that
-// does something with it: a click that just misses an enemy must not drop it
+// building materials go down on any free tile. Anything else only where the
+// player stands, or onto something that does something with it: a click that
+// just misses an enemy must not drop a weapon
 export function canPutDown(
   state: GameState,
   held: CarryType,
@@ -458,6 +459,8 @@ export function canPutDown(
     return !(held in FLOOR_DEFS);
   const target = occupantAt(state, x, y);
   if (target !== null) return tryCombine(held, target) !== null;
+  if (held in FLOOR_DEFS) return !floorAt(state, x, y);
+  if (held in OBSTACLE_DEFS) return true;
   return x === state.player.tileX && y === state.player.tileY;
 }
 
