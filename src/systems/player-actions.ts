@@ -64,7 +64,7 @@ import {
 } from './combat';
 import { tryCombine } from './combine';
 import { dumpInCampfire } from './cooking';
-import { dumpInFurnace, outcomeFor } from './smelting';
+import { dumpInFurnace } from './smelting';
 import { showToast, updateHud } from '../ui/hud';
 
 // advances the player one tile onto open ground, spending move hp. Returns
@@ -441,21 +441,27 @@ export function trySelectPickup(
   }
 }
 
-// same deferred-resolution note as trySelectPickup above
-// a weapon only goes down where the player stands, or into a furnace that
-// makes something of it: a click that just misses an enemy must not drop it
+// what's in hand only goes down where the player stands, or onto something that
+// does something with it: a click that just misses an enemy must not drop it
 export function canPutDown(
   state: GameState,
   held: CarryType,
   x: number,
   y: number,
 ): boolean {
-  if (!(held in WEAPON_DEFS)) return true;
-  if (state.obstacles.get(x + ',' + y) === 'furnace')
-    return outcomeFor(held as ItemType) === 'smelting';
+  // a campfire also takes an obstacle (wood), a furnace only takes items
+  if (
+    openForItem(state, x, y) &&
+    (!(held in OBSTACLE_DEFS) ||
+      state.obstacles.get(x + ',' + y) === 'campfire')
+  )
+    return !(held in FLOOR_DEFS);
+  const target = occupantAt(state, x, y);
+  if (target !== null) return tryCombine(held, target) !== null;
   return x === state.player.tileX && y === state.player.tileY;
 }
 
+// same deferred-resolution note as trySelectPickup above
 export function tryPlaceAt(
   state: GameState,
   x: number,
@@ -464,21 +470,7 @@ export function tryPlaceAt(
   hand: Hand,
 ): void {
   const { player } = state;
-  const held = getHeld(player, hand);
-  if (!terrainWalkable(state, x, y) || !held) return;
-  // furnace/campfire-dump bypass — occupantAt reports a bare allowItem
-  // obstacle (furnace, campfire) as occupied even with nothing dumped in it
-  // yet, which would otherwise wrongly block a drop there via the
-  // tryCombine check below. A campfire additionally accepts a held obstacle
-  // (wood), not just an item, so it gets its own unconditional check rather
-  // than reusing dropsOnItem's `!(held in OBSTACLE_DEFS)` guard (see doPlace).
-  const dropsOnCampfire =
-    state.obstacles.get(x + ',' + y) === 'campfire' && openForItem(state, x, y);
-  const dropsOnItem = !(held in OBSTACLE_DEFS) && openForItem(state, x, y);
-  if (!dropsOnCampfire && !dropsOnItem) {
-    const target = occupantAt(state, x, y);
-    if (target !== null && tryCombine(held, target) === null) return;
-  }
+  if (!terrainWalkable(state, x, y) || !getHeld(player, hand)) return;
   clearAttackTarget(player);
   if (isAdjacent(player.tileX, player.tileY, x, y)) {
     player.pendingAction = { type: 'place', x, y, hand };

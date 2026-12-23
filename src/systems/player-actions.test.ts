@@ -1,3 +1,4 @@
+import type { CarryType } from '../types/types';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createTestEnemy,
@@ -356,20 +357,31 @@ describe('trySelectPickup', () => {
 });
 
 describe('canPutDown', () => {
-  it('keeps a weapon in hand, except on the own tile and to melt it down', () => {
+  it('only puts things down on the own tile, or on what does something with them', () => {
     const state = createTestGameState();
     const { tileX: x, tileY: y } = state.player;
     state.obstacles.set(`${x + 2},${y}`, 'furnace');
     state.obstacles.set(`${x + 3},${y}`, 'campfire');
+    state.obstacles.set(`${x + 4},${y}`, 'stone');
+    state.items.set(`${x + 5},${y}`, { x: x + 5, y, type: 'poop' });
+    const spots = (held: CarryType) =>
+      [0, 1, 2, 3, 4, 5].filter((dx) => canPutDown(state, held, x + dx, y));
 
-    for (const weapon of ['sword', 'bow'] as const) {
-      expect(canPutDown(state, weapon, x + 1, y)).toBe(false);
-      expect(canPutDown(state, weapon, x + 3, y)).toBe(false);
-      expect(canPutDown(state, weapon, x, y)).toBe(true);
-    }
-    expect(canPutDown(state, 'sword', x + 2, y)).toBe(true);
-    expect(canPutDown(state, 'bow', x + 2, y)).toBe(false); // it would burn
-    expect(canPutDown(state, 'ore', x + 1, y)).toBe(true);
+    for (const held of ['bow', 'sword', 'ore', 'meat'] as const)
+      expect(spots(held)).toEqual([0, 2, 3]);
+    expect(spots('wood')).toEqual([0, 3, 4]); // burns, or makes a campfire
+    expect(spots('stone')).toEqual([0, 3]);
+    expect(spots('dirt')).toEqual([0, 5]); // makes soil
+
+    // the fire is busy, and something else lies where the player stands
+    state.campfireJobs.set(`${x + 3},${y}`, {
+      x: x + 3,
+      y,
+      item: 'meat',
+      readyAt: 99,
+    });
+    state.items.set(`${x},${y}`, { x, y, type: 'berry' });
+    expect(spots('bow')).toEqual([2]);
   });
 });
 
