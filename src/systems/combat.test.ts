@@ -9,7 +9,6 @@ import {
 import {
   ENEMY_DEFS,
   HIT_FLASH_MS,
-  JERBOA_COUNT,
   PLAYER_ATK_HP_COST,
   PLAYER_MOVE_HP_COST,
   PROJECTILE_TILES_PER_TICK,
@@ -31,12 +30,7 @@ import {
   updateProjectiles,
 } from './combat';
 
-// combat.ts's death path (damagePlayer/spendMoveHp hitting 0 hp) calls
-// resetGame -> state/state.ts's regenerateWorld -> buildGroundAtlas, which
-// paints every tile of the map to a real canvas context. Mocking the
-// render/ground-atlas module boundary keeps these tests about state-reset
-// logic rather than canvas internals, and lets state.refs stay an inert
-// stub (see createTestRefs in test/fixtures.ts).
+// setObstacle patches the ground atlas, which paints to a real canvas context
 vi.mock('../render/ground-atlas', () => ({
   buildGroundAtlas: vi.fn(),
   patchGroundAtlasTile: vi.fn(),
@@ -44,7 +38,7 @@ vi.mock('../render/ground-atlas', () => ({
   patchWorldMapAtlasTile: vi.fn(),
 }));
 
-function assertWorldWasReset(state: ReturnType<typeof createTestGameState>) {
+function assertRespawned(state: ReturnType<typeof createTestGameState>) {
   const { player } = state;
   expect(player.tileX).toBe(SPAWN_X);
   expect(player.tileY).toBe(SPAWN_Y);
@@ -56,23 +50,48 @@ function assertWorldWasReset(state: ReturnType<typeof createTestGameState>) {
   expect(player.attackHand).toBeNull();
   expect(player.path).toEqual([]);
   expect(player.flashUntil).toBe(0);
-  expect(state.smelters.size).toBe(0);
-  expect(state.furnaces.size).toBe(0);
-  expect(state.campfireJobs.size).toBe(0);
-  expect(state.campfires.size).toBe(0);
-  // spawnEnemies places up to JERBOA_COUNT wandering 'jerboa' enemies using
-  // the seeded rng, so the exact count is deterministic but not asserted
-  // here to avoid coupling this test to worldgen/spawn-placement internals.
-  // Separately, it also seeds 'boulderGuardian' enemies tied to whichever
-  // boulder-cluster structures the regenerated world happens to contain —
-  // real, seed-dependent, and deliberately not asserted here either, for
-  // the same reason.
-  expect(
-    state.enemies.filter((e) => e.type === 'jerboa').length,
-  ).toBeLessThanOrEqual(JERBOA_COUNT);
-  expect(state.items.size).toBeGreaterThan(0);
-  expect(state.projectiles).toEqual([]);
 }
+
+describe('dying', () => {
+  it('keeps the world, and leaves what the player carried where they fell', () => {
+    const state = createTestGameState();
+    const hud = createTestHudRefs();
+    const enemy = createTestEnemy(22, 20);
+    enemy.target = state.player;
+    enemy.state = 'chase';
+    state.enemies = [enemy];
+    state.obstacles.set('30,30', 'furnace');
+    state.items.set('31,30', { x: 31, y: 30, type: 'ingot' });
+    state.floor.set('20,20', 'soil');
+    Object.assign(state.player, {
+      tileX: 20,
+      tileY: 20,
+      heldLeft: 'bow',
+      heldRight: 'dirt',
+    });
+
+    expect(damagePlayer(state, hud, 999, 1000, enemy)).toBe(true);
+
+    assertRespawned(state);
+    expect(state.obstacles.get('30,30')).toBe('furnace');
+    expect(state.items.get('31,30')?.type).toBe('ingot');
+    expect(state.items.get('20,20')?.type).toBe('bow');
+    expect(state.floor.get('20,20')).toBe('soil'); // not covered by the dirt
+    expect([...state.floor.values()].sort()).toEqual(['dirt', 'soil']);
+    expect(state.enemies).toEqual([enemy]);
+    expect(enemy.target).toBeNull();
+    expect(enemy.state).toBe('wander');
+  });
+
+  it('puts the player next to whatever was built on the start tile', () => {
+    const state = createTestGameState();
+    state.obstacles.set(`${SPAWN_X},${SPAWN_Y}`, 'stone');
+    state.player.tileX = 20;
+    damagePlayer(state, createTestHudRefs(), 999, 1000);
+    const { tileX, tileY } = state.player;
+    expect(Math.abs(tileX - SPAWN_X) + Math.abs(tileY - SPAWN_Y)).toBe(1);
+  });
+});
 
 describe('damagePlayer', () => {
   it('reduces hp by amount and updates the hud', () => {
@@ -100,16 +119,16 @@ describe('damagePlayer', () => {
     expect(state.player.hp).toBe(0);
   });
 
-  it('treats an overkill amount the same as an exact-lethal one (both floor to 0 and reset)', () => {
+  it('treats an overkill amount the same as an exact-lethal one (both floor to 0 and respawn)', () => {
     // hp is floored via Math.max(0, ...) before the <= 0 check, but that
     // floored value is never independently observable here: hp <= 0 always
-    // triggers the same immediate resetGame(), which overwrites hp back to
+    // triggers the same immediate respawn(), which overwrites hp back to
     // maxHp before this function returns.
     const state = createTestGameState();
     state.player.hp = 5;
     const hud = createTestHudRefs();
     damagePlayer(state, hud, 999, 1000);
-    assertWorldWasReset(state);
+    assertRespawned(state);
   });
 
   it('retaliates against the attacker on a non-lethal hit, interrupting any pending path/action', () => {
@@ -131,12 +150,12 @@ describe('damagePlayer', () => {
     expect(state.player.attackTarget).toBeNull();
   });
 
-  it('resets the world when hp hits exactly 0', () => {
+  it('brings the player back when hp hits exactly 0', () => {
     const state = createTestGameState();
     state.player.hp = 10;
     const hud = createTestHudRefs();
     damagePlayer(state, hud, 10, 1000);
-    assertWorldWasReset(state);
+    assertRespawned(state);
   });
 });
 
@@ -149,22 +168,22 @@ describe('spendMoveHp', () => {
     expect(state.player.hp).toBe(hpBefore - PLAYER_MOVE_HP_COST);
   });
 
-  it('resets the world when called on a player already at 0 hp', () => {
+  it('brings the player back when called on a player already at 0 hp', () => {
     // same reasoning as damagePlayer's overkill case: the floored-at-0
-    // value is immediately overwritten by resetGame's full hp restore
+    // value is immediately overwritten by respawn's full hp restore
     const state = createTestGameState();
     state.player.hp = 0;
     const hud = createTestHudRefs();
     spendMoveHp(state, hud);
-    assertWorldWasReset(state);
+    assertRespawned(state);
   });
 
-  it('resets the world when hp hits exactly 0', () => {
+  it('brings the player back when hp hits exactly 0', () => {
     const state = createTestGameState();
     state.player.hp = PLAYER_MOVE_HP_COST;
     const hud = createTestHudRefs();
     spendMoveHp(state, hud);
-    assertWorldWasReset(state);
+    assertRespawned(state);
   });
 });
 
@@ -177,12 +196,12 @@ describe('spendAttackHp', () => {
     expect(state.player.hp).toBe(hpBefore - PLAYER_ATK_HP_COST);
   });
 
-  it('resets the world when hp hits exactly 0', () => {
+  it('brings the player back when hp hits exactly 0', () => {
     const state = createTestGameState();
     state.player.hp = PLAYER_ATK_HP_COST;
     const hud = createTestHudRefs();
     spendAttackHp(state, hud);
-    assertWorldWasReset(state);
+    assertRespawned(state);
   });
 });
 

@@ -390,6 +390,7 @@ describe('mouth', () => {
   it('opens right under the player, who has just enough time to run out', () => {
     for (const late of [2, 5]) {
       state = createTestGameState();
+      state.player.heldLeft = 'sword';
       putPlayer(X, Y);
       worm = makeEnemy('sandworm', X + 8, Y);
       worm.worm!.deafUntil = 0;
@@ -406,17 +407,27 @@ describe('mouth', () => {
         putPlayer(tileX + i, tileY);
         tick();
       }
-      expect(state.enemies.includes(worm)).toBe(late === 2);
+      // a dead player is back at the start, with their sword left behind
+      expect(state.player.heldLeft).toBe(late === 2 ? 'sword' : null);
     }
   });
 
-  it('kills a player who stands still within a second, and leaves the new world alone', () => {
+  it('kills a player who stands still within a second, and then leaves them alone', () => {
+    state.player.heldLeft = 'sword';
     tick(WORM_MOUTH.open);
-    expect(state.enemies).toContain(worm);
+    expect(state.player.heldLeft).toBe('sword');
     tick(4);
-    expect(state.enemies).not.toContain(worm);
+    expect(state.player.heldLeft).toBeNull();
     expect(state.player.hp).toBe(PLAYER_MAX_HP);
-    expect(state.player.moving).toBe(false);
+    expect(state.enemies).toContain(worm);
+    tick(WORM_MOUTH.shut);
+    expect(worm.worm!.attack).toBeNull();
+    expect([...state.items.values()].map((i) => i.type)).toEqual(['sword']);
+    for (let i = 0; i < 100; i++) {
+      putPlayer(X + (i % 2), Y);
+      tick();
+      expect(worm.worm!.heard).toBeNull();
+    }
   });
 
   it('lets a player who runs get away', () => {

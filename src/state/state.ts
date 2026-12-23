@@ -489,13 +489,16 @@ export function clearAttackTarget(player: Player): void {
   player.attackHand = null;
 }
 
-export function walkable(state: GameState, x: number, y: number): boolean {
+function freeForPlayer(state: GameState, x: number, y: number): boolean {
   return (
     terrainWalkable(state, x, y) &&
     !isSolid(state, x, y) &&
-    !isEnemyAt(state, x, y) &&
-    !isPlayerAt(state, x, y)
+    !isEnemyAt(state, x, y)
   );
+}
+
+export function walkable(state: GameState, x: number, y: number): boolean {
+  return freeForPlayer(state, x, y) && !isPlayerAt(state, x, y);
 }
 
 export function randomOpenTile(state: GameState): Point | null {
@@ -803,18 +806,31 @@ export function regenerateWorld(
   for (const item of resourceItems)
     state.items.set(item.x + ',' + item.y, item);
   spawnEnemies(state, structures);
+  resetPlayer(state);
+}
 
+// back to the start with empty hands and full health
+export function resetPlayer(state: GameState): void {
   const { player } = state;
+  // something may have been built on the start tile since
+  let x = SPAWN_X,
+    y = SPAWN_Y;
+  for (let r = 1; !freeForPlayer(state, x, y) && r < MAP_W; r++)
+    for (let i = 0; i < 8 * r && !freeForPlayer(state, x, y); i++) {
+      const angle = (i / (8 * r)) * Math.PI * 2;
+      x = SPAWN_X + Math.round(r * Math.cos(angle));
+      y = SPAWN_Y + Math.round(r * Math.sin(angle));
+    }
   player.heldLeft = null;
   player.heldRight = null;
   player.pendingAction = null;
   clearAttackTarget(player);
   player.path = [];
   player.moving = false;
-  player.tileX = SPAWN_X;
-  player.tileY = SPAWN_Y;
-  player.px = SPAWN_X * TILE;
-  player.py = SPAWN_Y * TILE;
+  player.tileX = x;
+  player.tileY = y;
+  player.px = x * TILE;
+  player.py = y * TILE;
   player.hp = player.maxHp;
   player.flashUntil = 0;
 }

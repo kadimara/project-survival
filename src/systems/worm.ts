@@ -264,9 +264,9 @@ function updateCharge(
   const behind = dx * x + dy * y;
   if (behind < -1 || behind > 4 || Math.abs(x ? dy : dx) > 1) return;
   attack.hit = true;
-  damagePlayer(state, hud, ENEMY_DEFS.sandworm.atkDamage, now);
-  // a dead player has already been put back at the start of a new world
-  if (state.enemies.includes(worm)) throwPlayer(state, attack);
+  // a dead player is already back at the start
+  if (!damagePlayer(state, hud, ENEMY_DEFS.sandworm.atkDamage, now))
+    throwPlayer(state, attack);
 }
 
 // drags loose things within `reach` tiles into the mouth. They count as eaten
@@ -381,7 +381,7 @@ function updateMouth(
   w.attack = null;
   w.trail = [];
   w.heard = null;
-  w.deafUntil = tick + WORM_REST_TICKS;
+  w.deafUntil = Math.max(w.deafUntil, tick + WORM_REST_TICKS);
   w.goal = roamGoal(state);
 }
 

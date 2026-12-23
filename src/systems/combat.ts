@@ -1,44 +1,49 @@
 // Damage and death resolution shared by player actions and AI: applying
 // damage to the player/enemies, and the consequences of death (dropping
-// food, removing the corpse, resetting the game on player death). Kept
+// food, removing the corpse, bringing the player back). Kept
 // separate from player-actions.ts and ai.ts so neither has to import the
 // other.
 import type {
+  Actor,
   Cactus,
   CarryType,
   Enemy,
   GameState,
   HudRefs,
-  ItemType,
-  ObstacleType,
   Player,
   Tree,
 } from '../types/types';
 import {
   ENEMY_DEFS,
+  FLOOR_DEFS,
   HIT_FLASH_MS,
-  ITEM_DEFS,
   PLAYER_ATK_HP_COST,
   PLAYER_MOVE_HP_COST,
   PROJECTILE_TILES_PER_TICK,
   TICK_MS,
   TILE,
+  WORM_LOST_TICKS,
 } from '../constants';
 import {
   clearAttackTarget,
+  floorAt,
   occupantAt,
   placeItemNear,
-  regenerateWorld,
+  resetPlayer,
   setObstacle,
+  setOccupant,
   spawnFloatingText,
   startChase,
   walkable,
 } from '../state/state';
-import { spawnEnemies } from '../entities/entities';
 import { showToast, updateHud } from '../ui/hud';
 
-// lays things out on the free tiles around a dead worm, nearest first
-function scatter(state: GameState, at: Enemy, things: CarryType[]): void {
+// lays things out on the free tiles around a dead worm or player, nearest first
+function scatter(
+  state: GameState,
+  at: Pick<Actor, 'tileX' | 'tileY'>,
+  things: CarryType[],
+): void {
   const left = [...things];
   for (let r = 0; r <= 8; r++)
     for (let y = at.tileY - r; y <= at.tileY + r; y++)
@@ -48,10 +53,8 @@ function scatter(state: GameState, at: Enemy, things: CarryType[]): void {
         if (!left.length) return;
         if (!onRing || !walkable(state, x, y) || occupantAt(state, x, y))
           continue;
-        const type = left.shift()!;
-        if (type in ITEM_DEFS)
-          state.items.set(x + ',' + y, { x, y, type: type as ItemType });
-        else setObstacle(state, x, y, type as ObstacleType);
+        if (left[0] in FLOOR_DEFS && floorAt(state, x, y)) continue;
+        setOccupant(state, x, y, left.shift()!);
       }
 }
 
@@ -71,13 +74,27 @@ export function killEnemy(state: GameState, hud: HudRefs, enemy: Enemy): void {
   updateHud(state, hud);
 }
 
-// player death is a full retry, not a localized respawn: the whole world
-// (floor, obstacles, items, smelters, campfireJobs, enemies) rebuilds from
-// the current seed, same as the seed-load/random controls. Anything just dropped by
-// damagePlayer/spendMoveHp gets wiped by this along with everything else,
-// so neither of them bothers placing a death-drop first.
-function resetGame(state: GameState, hud: HudRefs): void {
-  regenerateWorld(state, state.seed, spawnEnemies);
+// the world stays as it is: only the player goes back to the start, and what
+// they carried stays where they fell
+function respawn(state: GameState, hud: HudRefs): void {
+  const { player } = state;
+  const { tileX, tileY, heldLeft, heldRight } = player;
+  resetPlayer(state);
+  scatter(
+    state,
+    { tileX, tileY },
+    [heldLeft, heldRight].filter((held) => held !== null),
+  );
+  for (const enemy of state.enemies) {
+    enemy.target = null;
+    enemy.state = 'wander';
+    enemy.aggroUntil = 0;
+    const { worm } = enemy;
+    if (!worm) continue;
+    worm.heard = null;
+    worm.goal = null;
+    worm.deafUntil = Math.max(worm.deafUntil, state.tick + WORM_LOST_TICKS);
+  }
   updateHud(state, hud);
 }
 
@@ -88,8 +105,11 @@ function spendExertionHp(state: GameState, hud: HudRefs, amount: number): void {
   player.hp = Math.max(0, player.hp - amount);
   updateHud(state, hud);
   if (player.hp <= 0) {
-    showToast(hud, 'You collapsed from exhaustion — resetting');
-    resetGame(state, hud);
+    showToast(
+      hud,
+      'You collapsed from exhaustion. Your things lie where you fell',
+    );
+    respawn(state, hud);
   }
 }
 
@@ -259,23 +279,24 @@ export function updateProjectiles(
   }
 }
 
+// returns whether it killed the player
 export function damagePlayer(
   state: GameState,
   hud: HudRefs,
   amount: number,
   now: number,
   attacker?: Enemy,
-): void {
+): boolean {
   const { player } = state;
-  if (player.hp <= 0) return;
+  if (player.hp <= 0) return false;
   player.hp = Math.max(0, player.hp - amount);
   player.flashUntil = now + HIT_FLASH_MS;
   spawnFloatingText(state, player, '-' + amount, '#e05c5c');
   updateHud(state, hud);
   if (player.hp <= 0) {
-    showToast(hud, 'You were defeated — resetting');
-    resetGame(state, hud);
-    return;
+    showToast(hud, 'You died. Your things lie where you fell');
+    respawn(state, hud);
+    return true;
   }
   // retaliate against whoever just hit us, interrupting whatever the
   // player was doing (walking, hauling toward a pending pickup/place).
@@ -289,4 +310,5 @@ export function damagePlayer(
     player.pendingAction = null;
     player.path = [];
   }
+  return false;
 }

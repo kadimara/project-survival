@@ -14,7 +14,7 @@ Two ideas. Neither is chosen yet, and they could be combined.
 
 You did something wrong, and your punishment is to be dropped on the desert planet. New exiles arrive all the time, every week or every month.
 
-- **Fits replaying:** every new world is simply the next exile. Dying and starting over makes sense in the story.
+- **Fits replaying:** every new world is simply the next exile. Starting over makes sense in the story.
 - **Traces of earlier exiles:** abandoned camps, notes and graves. They give you loot and tell the story bit by bit.
 - **Still open:** what did you do, who sent you, and is beating the sand boss your way out?
 
@@ -86,5 +86,5 @@ Like Don't Starve Together: a middle area with other areas branching off it, joi
 
 - The world is now one open desert of 300 by 300 tiles, with one oasis and scattered rocks. Areas need a new step in `src/worldgen/worldgen.ts`.
 - The sandstorm can reuse the night darkness in `src/render/render.ts`, in a sand color. It must also work with lighting switched off.
-- Dying now rebuilds the whole world. That may be too harsh once players travel far, so look at it again before adding bosses.
+- Dying keeps the world: the player goes back to the start, and what they carried stays where they fell. Still open: waking up at the last campfire instead.
 - Saves keep working only if older worlds can still load without areas.
