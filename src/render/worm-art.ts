@@ -23,8 +23,8 @@ import {
 } from './pixel-art';
 
 const FRAME_MS = 80;
-const CRACKS = 34;
-const MOUTH = 42;
+const MOUTH = 46;
+const SUN = { x: -0.5, y: -0.5, z: 0.7 }; // where the light comes from
 const FLATTEN = 0.78; // circles on the ground look like ellipses
 const CHUNK = 4; // pixel size in the blocky style
 
@@ -74,46 +74,21 @@ const ease = (t: number) => {
   return c * c * (3 - 2 * c);
 };
 
-// thin teeth around the throat, like a brush. How far each one reaches in;
-// some are broken off
+// how far each tooth reaches into the throat; some are broken off
 const teethRng = mulberry32(8);
-const TEETH = Array.from({ length: 64 }, () =>
+const TEETH = Array.from({ length: 24 }, () =>
   teethRng() < 0.14 ? 0.14 + teethRng() * 0.1 : 0.42 + teethRng() * 0.1,
 );
 
 // the inside of the mouth: `turn` goes around it, `d` is 1 at the lips
-function mouthSlot(turn: number, d: number, open: number): string {
-  if (d > 0.95) return '0';
-  const at = mod1(turn) * TEETH.length,
+function mouthSlot(turn: number, d: number, teeth: number): string {
+  const at = mod1(turn) * teeth,
     k = Math.floor(at);
-  const reach = TEETH[k] + (1 - open) * 0.5;
-  if (d < 0.95 - reach) return '0';
-  if (at - k > 0.62) return d > 0.66 ? 'W' : '0';
-  return d > 0.8 || k % 4 === 0 ? 'S' : 's';
-}
-
-// cracks in sinking sand, where it's about to come up
-function drawCracks(pic: Picture, { x, y }: Point, size: number): void {
-  if (size <= 0) return;
-  const rng = mulberry32(5);
-  const r = CRACKS * size;
-  pic.ellipse(x, y, r * 1.6, r * 1.1, (_x, _y, d) =>
-    d > 0.94 || (d > 0.68 && d < 0.74) ? 'S' : null,
-  );
-  pic.ellipse(x, y, r * 0.6, r * 0.4, (px, py, d) =>
-    d > 0.84 || (Math.floor(px) * 7 + Math.floor(py) * 5) % 11 < 4 ? '0' : 'W',
-  );
-  for (let i = 0; i < 10; i++) {
-    let angle = (i / 10) * Math.PI * 2,
-      px = x + r * 0.5 * Math.cos(angle),
-      py = y + r * 0.35 * Math.sin(angle);
-    for (let k = 0; k < r * 0.8; k++) {
-      angle += rng() * 0.5 - 0.25;
-      px += Math.cos(angle);
-      py += Math.sin(angle) * 0.8;
-      pic.set(px, py, '0');
-    }
-  }
+  if (d > 0.93) return '0';
+  const along = (0.93 - d) / (TEETH[k] * 1.1); // 1 at the tip
+  if (Math.abs(at - k - 0.5) < 0.42 * (1 - along))
+    return at - k < 0.6 ? 's' : 'S';
+  return d > 0.72 ? 'W' : '0'; // gums and throat
 }
 
 const middle = ({ x, y }: Point): Point => ({
@@ -121,121 +96,73 @@ const middle = ({ x, y }: Point): Point => ({
   y: (y + 0.6) * TILE,
 });
 
-// how ragged each edge of the pit is, per piece of its circumference
-const ragged = (seed: number, pieces: number, depth: number) => {
-  const rng = mulberry32(seed);
-  const at = Array.from({ length: pieces }, () => 1 - rng() * depth);
-  return (turn: number) => at[Math.floor(mod1(turn) * pieces)];
-};
-// the pit goes down in ledges: size, how much lower it lies in px, its edge
-const LEDGES = [
-  { size: 1, drop: 0, edge: ragged(3, 23, 0.1) },
-  { size: 0.82, drop: 3, edge: ragged(4, 19, 0.09) },
-  { size: 0.68, drop: 6, edge: ragged(6, 29, 0.05) },
-];
-
-// the mouth from above: the sand itself breaks open in slabs and ledges, with
-// the teeth and the throat at the bottom
-function drawPit(
-  pic: Picture,
-  x: number,
-  y: number,
-  size: number,
-  open: number,
-): void {
-  const grown = size / MOUTH;
-  // how far inside a ledge a pixel is: 1 at its edge, 0 in the middle
-  const within = (px: number, py: number, level: number, lower = 0) => {
-    const { size: share, drop, edge } = LEDGES[level];
-    const dx = (px - x) / (size * share),
-      dy = (py - y - (drop + lower) * grown) / (size * share * FLATTEN);
-    return Math.hypot(dx, dy) / edge(Math.atan2(dy, dx) / 2 / Math.PI);
-  };
-  pic.ellipse(x, y, size, size * FLATTEN, (px, py) => {
-    if (within(px, py, 0) > 1) return null;
-    for (const level of [2, 1, 0]) {
-      const d = within(px, py, level);
-      if (d > 1) continue;
-      // the wall below the far edge, which is the only one in sight
-      if (within(px, py, level, 5) > 1)
-        return within(px, py, level, 2) > 1 ? '0' : 'W';
-      if (level === 2) {
-        const dy = (py - y) / FLATTEN;
-        return mouthSlot(Math.atan2(dy, px - x) / 2 / Math.PI, d, open);
-      }
-      if (d > 0.96) return 'S';
-      // layers in the sand
-      const layer = Math.sin(d * 60 + Math.sin(px * 0.3) + py * 0.2);
-      return level ? (layer > 0.2 ? 'S' : 'w') : layer > 0.75 ? 'S' : 's';
-    }
-    return null;
+// its mouth in the ground, seen from above: sand that slopes down to its lips,
+// which stand out of the sand like those of a charging worm
+function drawPit(pic: Picture, { x, y }: Point, size: number, t: number): void {
+  const LIPS = 0.8,
+    INSIDE = 0.66;
+  const chew = 1 + 0.03 * Math.sin(t * 2.8);
+  pic.ellipse(x, y, size, size * FLATTEN, (px, py, d) => {
+    const dx = (px - x) / size,
+      dy = (py - y) / size / FLATTEN;
+    const turn = Math.atan2(dy, dx) / 2 / Math.PI;
+    // the edge of the pit is wavy
+    const edge = 0.95 + 0.05 * Math.sin(turn * Math.PI * 14 + 1);
+    if (d > edge) return null;
+    const bright = dx * SUN.x + dy * SUN.y;
+    if (d > LIPS)
+      // the slope that faces the sun is the one at the far side of it
+      return d > edge - 0.04 ? 'S' : bright > -0.1 ? 'S' : 's';
+    if (d > LIPS - 0.03) return '0';
+    if (d > INSIDE) return bright > 0.35 ? 'S' : bright < -0.25 ? 'W' : 'w';
+    return mouthSlot(turn, (d / INSIDE) * chew, 24);
   });
-  // cracks that run on into the sand around it
-  const rng = mulberry32(12);
-  for (let i = 0; i < 13; i++) {
-    let angle = ((i + rng() * 0.6) / 13) * Math.PI * 2;
-    let r = size * 0.93;
-    for (const end = size * (1.12 + rng() * 0.35); r < end; r++) {
-      angle += (rng() - 0.5) * 0.09;
-      const px = x + r * Math.cos(angle),
-        py = y + r * FLATTEN * Math.sin(angle);
-      pic.set(px, py, r < size * 1.15 ? '0' : 'W');
-      pic.set(px, py + 1, 'S');
-    }
-  }
 }
 
-function mouthGround(attack: WormAttack, t: number): Picture {
+function mouthGround(
+  attack: WormAttack,
+  trail: Point[],
+  t: number,
+  ripples: boolean,
+): Picture {
   const { x, y } = middle(attack);
   const w = (WORM_MOUTH.reach * 2 + 1) * TILE;
   const h = Math.ceil(w * FLATTEN);
   const pic = new Picture(x - w / 2, y - h / 2, w, h);
+  // the sand it came through sinks back
+  if (t < 3)
+    drawTrail(pic, [...trail, attack].map(middle), ripples, 1 - ease(t / 3));
   const shutting = (attack.endsAt - attack.startsAt - t) / WORM_MOUTH.shut;
   const wide =
     Math.min(ease((t + 0.5) / WORM_MOUTH.open), ease(shutting)) * (w / 2);
   const mouth =
     Math.min(ease((t - 1) / (WORM_MOUTH.open - 1)), ease(shutting)) * MOUTH;
   if (wide > 4)
-    // streaks of sand that run to the mouth, darker and denser close to it
+    // streaks of sand that run to the mouth
     pic.ellipse(x, y, wide, wide * FLATTEN, (px, py, d) => {
       const r = d * wide;
-      if (r < mouth * 0.9) return null;
       const turn =
-        mod1(Math.atan2((py - y) / FLATTEN, px - x) / 2 / Math.PI) * 56;
-      const k = Math.floor(turn),
-        off = Math.abs(turn - k - 0.5);
-      const v = mod1(Math.log(r / 20 + 0.2) * 1.7 + t * 0.53 + k * 0.618);
-      if (v < 0.42 && off < Math.min(0.5, 16 / (r + 1)) * (1 - d * 0.35))
-        return v < 0.2 && d < 0.68 ? 'W' : 'S';
-      return d > 0.975 && k % 3 ? 'S' : null;
+        mod1(Math.atan2((py - y) / FLATTEN, px - x) / 2 / Math.PI) * 32;
+      const k = Math.floor(turn);
+      const v = mod1(Math.log(r / 20 + 0.2) * 1.4 + t * 0.53 + k * 0.618);
+      // faint far out and close to the mouth, strongest in between
+      const between = (r - mouth) / (wide - mouth);
+      const fat = 1.7 * Math.sin(Math.max(0, between) ** 0.7 * Math.PI);
+      const off = Math.abs(turn - k - 0.5) * ((r * Math.PI * 2) / 32);
+      return v < 0.4 && off < fat * Math.sin((v / 0.4) * Math.PI) ? 'S' : null;
     });
-  if (mouth > 3) drawPit(pic, x, y, mouth, 0.9 + 0.1 * Math.sin(t * 2.8));
-  else drawCracks(pic, { x, y }, ease((t + 1) / 3) * 0.7);
+  if (mouth > 3) drawPit(pic, { x, y }, mouth, t);
   return pic;
 }
 
-// the same mouth, but smaller, so with fewer and bigger teeth
-function jawSlot(turn: number, d: number, x: number, y: number): string {
-  const at = mod1(turn) * 24,
-    k = Math.floor(at);
-  const along = (1 - d) / (TEETH[k] * 1.15); // 1 at the tip
-  if (d < 0.95 && Math.abs(at - k - 0.5) < 0.46 * (1 - along) ** 0.6)
-    return at - k < 0.6 ? 's' : 'S';
-  return ramp('0W', d * 1.5 - 0.6, x, y); // the throat
-}
-
-// from dark to light, dithered in between
-function ramp(slots: string, light: number, x: number, y: number): string {
-  const level = Math.max(0, Math.min(0.999, light)) * (slots.length - 1);
-  const i = Math.floor(level);
-  return slots[level - i > 0.15 + bayer(x, y) * 0.7 ? i + 1 : i];
-}
+// flat colors from dark to light, like the sprites
+const tone = (slots: string, light: number): string =>
+  slots[Math.floor(Math.max(0, Math.min(0.999, light)) * slots.length)];
 
 const GIRTH = 31; // px from the middle of its body to its skin
 const LONG = 180; // px of it that sticks out of the sand
 const SLANT = 0.5; // how far 1px of height moves up the screen: mostly from above
-const RING = 17; // px between the rings of its body
-const SUN = { x: -0.5, y: -0.5, z: 0.7 };
+const RING = 22; // px between the rings of its body
 
 // it breaks out of the sand, rushes past with its mouth in front, tilted up,
 // and its back sloping down behind it, and dives: first the head, then the
@@ -266,12 +193,14 @@ function chargeBody(attack: WormAttack, t: number): Picture {
     (1 - (0.25 * s) / LONG);
 
   const depths = new Float32Array(pic.w * pic.h).fill(-Infinity);
+  const body = new Uint8Array(pic.w * pic.h); // 1: worm, 2: sand lying on it
   // forward and sideways as seen from the head, z up from the sand
   const plot = (
     forward: number,
     side: number,
     z: number,
-    slotAt: (x: number, y: number) => string,
+    slot: string,
+    part: 0 | 1 | 2,
   ) => {
     if (z < 0) return;
     const x = head.x + charge.x * forward - charge.y * side,
@@ -283,16 +212,35 @@ function chargeBody(attack: WormAttack, t: number): Picture {
     const depth = ground * SLANT + z;
     if (!(depth > depths[at])) return;
     depths[at] = depth;
-    pic.set(px, y, slotAt(px, y));
+    body[at] = part;
+    pic.set(px, y, slot);
+  };
+  // its skin, with sand drifted against it: higher in some places than in
+  // others, and most of all at its tail. The drifts stay put while it passes
+  const gone = head.x * charge.x + head.y * charge.y;
+  const skin = (
+    s: number,
+    forward: number,
+    side: number,
+    z: number,
+    slot: string,
+  ) => {
+    const at = forward + gone,
+      way = 1 + side / GIRTH; // the two sides differ
+    const drift =
+      5 +
+      3 * Math.sin(at * 0.11 + way) +
+      2 * Math.sin(at * 0.27 + way * 2) +
+      12 * (s / LONG) ** 2;
+    if (z > drift) plot(forward, side, z, slot, 1);
+    else plot(forward, side, z, z > drift - 1.5 ? 'S' : 's', 2);
   };
   const lit = (forward: number, side: number, z: number) =>
     (charge.x * forward - charge.y * side) * SUN.x +
     (charge.y * forward + charge.x * side) * SUN.y +
     z * SUN.z;
 
-  drawDust(pic, head, 32 * up, t * 2);
-
-  for (let s = 0; s < LONG; s += 0.8) {
+  for (let s = 0; s < LONG; s += 0.6) {
     const z = height(s),
       r = girth(s);
     if (z < -r) continue;
@@ -303,15 +251,16 @@ function chargeBody(attack: WormAttack, t: number): Picture {
     for (let a = -0.7; a < Math.PI + 0.7; a += 0.027) {
       const side = Math.cos(a),
         top = Math.sin(a);
-      plot(-s - r * top * sin, r * side, z + r * top * cos, (x, y) => {
-        const grain = Math.sin(s * 0.8 + a * 9) * Math.sin(a * 14 - s * 0.2);
-        const light =
-          0.4 +
-          0.42 * lit(-top * sin, side, top * cos) +
-          0.09 * grain -
-          (ring < 2 ? 0.45 : ring < 5.5 ? -0.12 : 0);
-        return ramp('0WwSs', light, x, y);
-      });
+      const light = lit(-top * sin, side, top * cos);
+      // light catches the front edge of each plate
+      const shine = ring < 4 && light > 0.55;
+      skin(
+        s,
+        -s - r * top * sin,
+        r * side,
+        z + r * top * cos,
+        ring < 1.6 ? '0' : light < -0.05 ? 'W' : shine ? 'S' : 'w',
+      );
     }
     if (s > 0) continue;
     // the mouth, across the end of its body
@@ -319,10 +268,14 @@ function chargeBody(attack: WormAttack, t: number): Picture {
       for (let a = 0; a < Math.PI * 2; a += 0.02 / (d + 0.05)) {
         const side = Math.cos(a) * d,
           top = Math.sin(a) * d;
-        plot(-r * top * sin, r * side, z + r * top * cos + 0.5, (x, y) =>
+        skin(
+          0,
+          -r * top * sin,
+          r * side,
+          z + r * top * cos + 0.5,
           d > 0.86
-            ? ramp('0WwS', 0.62 + 0.4 * lit(-top * sin, side, top * cos), x, y)
-            : jawSlot(a / 2 / Math.PI, d / 0.86, x, y),
+            ? tone('WwS', 0.5 + 0.4 * lit(-top * sin, side, top * cos))
+            : mouthSlot(a / 2 / Math.PI, d / 0.86, 16),
         );
       }
   }
@@ -335,15 +288,17 @@ function chargeBody(attack: WormAttack, t: number): Picture {
     size: number,
   ) => {
     const at = forward * 0.31 + side * 0.17 + t * 2;
-    const wide = size * (1 + 0.25 * Math.sin(at) + 0.2 * Math.sin(at * 2.7));
+    const wide = size * (1 + 0.2 * Math.sin(at * 0.7));
     for (let k = -3; k < wide; k += 0.9) {
       const down = -Math.cos(Math.PI * ((k + 3) / (wide + 3)));
       const z = (wide / 2.4) * Math.sin(Math.PI * ((k + 3) / (wide + 3)));
-      const light = 0.42 + 0.5 * lit(out.forward * down, out.side * down, 0.2);
-      plot(forward + out.forward * k, side + out.side * k, z, (x, y) =>
-        k > wide * 0.75 && bayer(x, y) > 0.5
-          ? sandSlot(x, y)
-          : ramp('wSs5', light, x, y),
+      const light = 0.55 + 0.5 * lit(out.forward * down, out.side * down, 0);
+      plot(
+        forward + out.forward * k,
+        side + out.side * k,
+        z,
+        tone('SSss', light),
+        0,
       );
     }
   };
@@ -353,12 +308,21 @@ function chargeBody(attack: WormAttack, t: number): Picture {
     for (const way of [-1, 1])
       if (height(s) > -girth(s))
         heap(-s, way * contact(s), { forward: 0, side: way }, contact(s) * 0.3);
+  // its mouth leans back, so further forward the higher it is
+  const lean = height(0) * (height(0) - height(1));
   if (height(0) > -girth(0))
     for (let a = 0; a < Math.PI; a += 0.025) {
       const out = { forward: Math.sin(a), side: Math.cos(a) };
       const w = contact(0);
-      heap(out.forward * w * 0.3, out.side * w, out, w * 0.3);
+      heap(lean + out.forward * w * 0.3, out.side * w, out, w * 0.3);
     }
+  // the dark outline that everything in the game has, but not along the sand
+  for (let at = 0; at < body.length; at++)
+    if (
+      body[at] === 1 &&
+      !(body[at - 1] && body[at + 1] && body[at - pic.w] && body[at + pic.w])
+    )
+      pic.slots[at] = '0';
   return pic;
 }
 
@@ -373,8 +337,16 @@ function bulge(
   const { left, top, w, h } = pic;
   const heights = new Float32Array(w * h);
   for (const { x, y, r, high } of spots)
-    for (let py = Math.ceil(y - r * 0.8); py <= y + r * 0.8; py++)
-      for (let px = Math.ceil(x - r); px <= x + r; px++) {
+    for (
+      let py = Math.max(top, Math.ceil(y - r * 0.8));
+      py <= Math.min(top + h - 1, y + r * 0.8);
+      py++
+    )
+      for (
+        let px = Math.max(left, Math.ceil(x - r));
+        px <= Math.min(left + w - 1, x + r);
+        px++
+      ) {
         const d = Math.hypot((px - x) / r, (py - y) / (r * 0.8));
         const at = (py - top) * w + px - left;
         if (d < 1)
@@ -417,70 +389,76 @@ function drawDust(pic: Picture, { x, y }: Point, r: number, t: number): void {
   }
 }
 
-// the bump where it's about to come up, and the furrow it leaves
-function chargeGround(
-  attack: WormAttack,
-  t: number,
+const TRAIL = 14 * TILE; // px of raised sand behind its head
+
+// the bulge that moves over the worm while it swims along `path`, which ends
+// at its head. `high` 1 is normal, 0 is flat
+function drawTrail(
+  pic: Picture,
+  path: Point[],
   ripples: boolean,
-): Picture {
-  const charge = attack.charge!;
-  const from = middle(attack),
-    to = middle(chargeAt(attack, t));
-  const gone = Math.hypot(to.x - from.x, to.y - from.y);
-  const pic = new Picture(
-    Math.min(from.x, to.x) - 40,
-    Math.min(from.y, to.y) - 40,
-    Math.abs(from.x - to.x) + 80,
-    Math.abs(from.y - to.y) + 80,
-  );
-  const fade = 1 - ease(t - WORM_CHARGE.warn - WORM_CHARGE.run + 1);
-  const furrow = Array.from({ length: Math.ceil(gone / 6) }, (_, i) => ({
-    x: from.x + charge.x * i * 6,
-    y: from.y + charge.y * i * 6,
-    r: Math.min(24, 10 + i * 2) + Math.sin(i * 0.9) * 1.3,
-    high: 0.6 * fade,
-  }));
-  bulge(pic, furrow, ripples);
-  if (t < WORM_CHARGE.warn) {
-    bulge(pic, [{ ...from, r: 22, high: 1 }], ripples);
-    drawDust(pic, from, 22, t * 2);
+  high = 1,
+): void {
+  const long = path
+    .slice(1)
+    .reduce(
+      (sum, p, i) => sum + Math.hypot(p.x - path[i].x, p.y - path[i].y),
+      0,
+    );
+  const length = Math.min(TRAIL, long);
+  const spots = [];
+  let behind = 0; // px behind its head
+  for (let i = path.length - 1; i > 0 && behind < length; i--) {
+    const to = path[i],
+      from = path[i - 1];
+    const piece = Math.hypot(to.x - from.x, to.y - from.y);
+    for (let k = 0; k < piece && behind + k < length; k += 5) {
+      const x = to.x + ((from.x - to.x) * k) / piece,
+        y = to.y + ((from.y - to.y) * k) / piece;
+      const near = 1 - (behind + k) / length; // 1 at its head
+      // lumpy; the lumps stay where they are while it swims on
+      const lump = Math.sin(x * 0.31 + y * 0.23) * 1.3;
+      const r = 20 * (0.55 + 0.45 * near) + lump;
+      spots.push({ x, y, r, high: high * Math.min(1, r / 20, near * 2.2) });
+    }
+    behind += piece;
   }
-  return pic;
+  bulge(pic, spots, ripples);
 }
 
-// the bulge that moves over the worm while it swims
-function ridge(worm: Enemy, t: number, ripples: boolean): Picture {
-  const px = worm.px / TILE,
-    py = worm.py / TILE;
-  const path = [...worm.worm!.trail, { x: px, y: py }].map(middle);
+function around(path: Point[]): Picture {
   const xs = path.map((p) => p.x),
     ys = path.map((p) => p.y);
   const left = Math.min(...xs) - 34,
     top = Math.min(...ys) - 30;
-  const pic = new Picture(
+  return new Picture(
     left,
     top,
-    Math.ceil(Math.max(...xs) - left + 34),
-    Math.ceil(Math.max(...ys) - top + 30),
+    Math.max(...xs) - left + 34,
+    Math.max(...ys) - top + 30,
   );
-  const dots = path.slice(1).flatMap((p, i) =>
-    Array.from({ length: 6 }, (_, k) => ({
-      x: path[i].x + ((p.x - path[i].x) * (k + 1)) / 6,
-      y: path[i].y + ((p.y - path[i].y) * (k + 1)) / 6,
-    })),
-  );
-  bulge(
-    pic,
-    dots.map((p, i) => {
-      const k = (i + 1) / dots.length; // 1 at the head
-      // lumpy; the lumps stay where they are while it swims on
-      const lump = Math.sin(p.x * 0.31 + p.y * 0.23) * 1.3;
-      const r = 20 * (0.55 + 0.45 * k) + lump;
-      return { ...p, r, high: Math.min(1, r / 20, k * 2.2) };
-    }),
-    ripples,
-  );
-  drawDust(pic, dots[dots.length - 1], 20, t);
+}
+
+// the trail runs on under the charge: up to where it comes out, and behind it
+function chargeGround(
+  attack: WormAttack,
+  trail: Point[],
+  t: number,
+  ripples: boolean,
+): Picture {
+  const path = [...trail, attack, chargeAt(attack, t)].map(middle);
+  const pic = around(path);
+  drawTrail(pic, path, ripples);
+  if (t < WORM_CHARGE.warn) drawDust(pic, path[path.length - 1], 20, t);
+  return pic;
+}
+
+function ridge(worm: Enemy, t: number, ripples: boolean): Picture {
+  const head = { x: worm.px / TILE, y: worm.py / TILE };
+  const path = [...worm.worm!.trail, head].map(middle);
+  const pic = around(path);
+  drawTrail(pic, path, ripples);
+  drawDust(pic, path[path.length - 1], 20, t);
   return pic;
 }
 
@@ -596,7 +574,7 @@ export function drawWormGround(
   now: number,
   fires: Fire[],
 ): void {
-  const { attack } = worm.worm!;
+  const { attack, trail } = worm.worm!;
   const { pixelArt } = state.refs.display; // the blocky sand has no ripples
   const far = TILE * 12;
   if (
@@ -607,7 +585,7 @@ export function drawWormGround(
   )
     return;
   if (!attack) {
-    if (worm.worm!.trail.length)
+    if (trail.length)
       show(
         ctx,
         state,
@@ -631,8 +609,8 @@ export function drawWormGround(
       clearBlocked(
         state,
         attack.charge
-          ? chargeGround(attack, t, pixelArt)
-          : mouthGround(attack, t),
+          ? chargeGround(attack, trail, t, pixelArt)
+          : mouthGround(attack, trail, t, pixelArt),
       ),
     camX,
     camY,

@@ -61,6 +61,7 @@ import {
   TREE_SPAWN_CHANCE,
   VEGETATION_PLACEMENT_SALT,
   WORM_CHARGE,
+  WORM_HUNT_SPEED,
   WORM_MOUTH,
 } from '../constants';
 import {
@@ -345,18 +346,21 @@ export function startWormAttack(
     caught: [],
   };
   worm.worm!.goal = null;
-  worm.worm!.trail = [];
   worm.worm!.path = [];
   worm.moving = false;
   worm.px = worm.tileX * TILE;
   worm.py = worm.tileY * TILE;
 }
 
-// where the head of a charging worm is, in tiles, `t` ticks after it started
+// where the head of a charging worm is, in tiles, `t` ticks after it started.
+// It swims on without a stop, slowing down until it comes up
 export function chargeAt({ x, y, charge }: WormAttack, t: number): Point {
+  const { warn, run, speed } = WORM_CHARGE;
+  const under = Math.min(t, warn),
+    out = Math.max(0, Math.min(run, t - warn));
+  const slower = (WORM_HUNT_SPEED - speed) / warn;
   const gone =
-    WORM_CHARGE.speed *
-    Math.max(0, Math.min(WORM_CHARGE.run, t - WORM_CHARGE.warn));
+    WORM_HUNT_SPEED * under - (slower * under ** 2) / 2 + speed * out;
   return { x: x + charge!.x * gone, y: y + charge!.y * gone };
 }
 

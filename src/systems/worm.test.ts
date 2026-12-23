@@ -16,6 +16,7 @@ import {
 import type { Enemy, GameState } from '../types/types';
 import { makeEnemy } from '../entities/entities';
 import {
+  chargeAt,
   enemyAtClick,
   isEnemyAt,
   isUnderSand,
@@ -132,17 +133,39 @@ it('never turns straight back, also not to attack', () => {
     putPlayer(X + Math.round(9 * Math.sin(i / 11)), Y + (i % 7));
     tick();
     const charge = !attack && worm.worm!.attack?.charge;
-    if (charge)
-      // it may have turned a corner in the same tick
-      expect(
-        (worm.tileX - tileX) * charge.x + (worm.tileY - tileY) * charge.y,
-      ).toBeGreaterThanOrEqual(0);
-    else expect(worm.dir).not.toBe(back[dir]);
+    expect(worm.dir).not.toBe(back[dir]);
     if (!attack && !worm.worm!.attack)
       expect(worm.tileX === tileX || worm.tileY === tileY).toBe(true);
     if (charge) charges++;
     // the mouth would end the test
     if (worm.worm!.round % 3 === 2) worm.worm!.round++;
+  }
+  expect(charges).toBeGreaterThan(5);
+});
+
+it('swims into its charge and on after it without a stop', () => {
+  let charges = 0;
+  for (let i = 0; i < 1500; i++) {
+    const { attack } = worm.worm!;
+    const head = () => {
+      const a = worm.worm!.attack;
+      return a?.charge
+        ? chargeAt(a, state.tick - a.startsAt)
+        : { x: worm.tileX, y: worm.tileY };
+    };
+    const from = head();
+    state.player.hp = PLAYER_MAX_HP;
+    putPlayer(X + (i % 2), Y);
+    if (worm.worm!.round % 3 === 2) worm.worm!.round++;
+    tick();
+    if (!attack && worm.worm!.attack) {
+      // starts right where its last move ended
+      expect(head()).toEqual(from);
+      charges++;
+    } else if (i > 3) {
+      const { x, y } = head();
+      expect(Math.hypot(x - from.x, y - from.y)).toBeGreaterThan(0.9);
+    }
   }
   expect(charges).toBeGreaterThan(5);
 });
@@ -243,8 +266,8 @@ describe.each([
     (x - X) * charge.x + (y - Y) * charge.y;
   const aside = { x: Math.abs(charge.y), y: Math.abs(charge.x) };
   beforeEach(() => {
-    worm.tileX = X - charge.x * 8;
-    worm.tileY = Y - charge.y * 8;
+    worm.tileX = X - charge.x * 11;
+    worm.tileY = Y - charge.y * 11;
     startWormAttack(state, worm, charge, 0);
   });
 

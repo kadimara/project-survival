@@ -9,6 +9,7 @@ import type {
   HudRefs,
   Point,
   WormAttack,
+  WormState,
 } from '../types/types';
 import {
   ENEMY_DEFS,
@@ -19,6 +20,8 @@ import {
   WORM_CHARGE,
   WORM_FORGET_TICKS,
   WORM_HEAR_RADIUS,
+  WORM_HUNT_RADIUS,
+  WORM_HUNT_SPEED,
   WORM_LOST_TICKS,
   WORM_MOUTH,
   WORM_REST_TICKS,
@@ -222,6 +225,19 @@ function throwPlayer(state: GameState, attack: WormAttack): void {
   }
 }
 
+// back under the sand it swims on right away, with its trail behind it
+function endCharge(worm: Enemy, attack: WormAttack): void {
+  const { x, y } = attack.charge!;
+  const head = chargeAt(attack, attack.endsAt - attack.startsAt);
+  worm.tileX = Math.round(head.x);
+  worm.tileY = Math.round(head.y);
+  worm.worm!.trail = Array.from({ length: TRAIL_LENGTH }, (_, i) => ({
+    x: worm.tileX - x * 2 * (TRAIL_LENGTH - i),
+    y: worm.tileY - y * 2 * (TRAIL_LENGTH - i),
+  }));
+  worm.worm!.attack = null;
+}
+
 function updateCharge(
   state: GameState,
   hud: HudRefs,
@@ -230,10 +246,6 @@ function updateCharge(
 ): void {
   const attack = worm.worm!.attack!;
   const { player, tick } = state;
-  if (tick >= attack.endsAt) {
-    worm.worm!.attack = null;
-    return;
-  }
   const t = tick - attack.startsAt;
   const head = chargeAt(attack, t);
   startStep(worm, Math.round(head.x), Math.round(head.y), worm.dir);
@@ -361,6 +373,7 @@ function updateMouth(
   }
   if (tick < attack.endsAt) return;
   w.attack = null;
+  w.trail = [];
   w.heard = null;
   w.deafUntil = tick + WORM_REST_TICKS;
   w.goal = roamGoal(state);
@@ -375,9 +388,10 @@ const roamGoal = ({ player }: GameState): Point => {
 // sand everywhere it would come up
 function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
   const w = worm.worm!;
-  const mouth = w.round % 3 === 2;
-  const [min, max] = WORM_ATTACK_DISTANCE[mouth ? 'mouth' : 'charge'];
+  if (attackFrom(state, worm, heard, now)) return;
   if (!w.goal) {
+    const [min, max] =
+      WORM_ATTACK_DISTANCE[isMouthNext(w) ? 'mouth' : 'charge'];
     const far = (Math.random() < 0.5 ? -1 : 1) * ((min + max) / 2);
     // next to the line it will charge along, on the side it comes from
     const off = (from: number, to: number) => to + (from < to ? -3 : 3);
@@ -386,47 +400,70 @@ function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
         ? onMap(heard.x + far, off(worm.tileY, heard.y))
         : onMap(off(worm.tileX, heard.x), heard.y + far);
   }
-  swim(state, worm, w.goal, 2);
+  swim(state, worm, w.goal, WORM_HUNT_SPEED);
+}
+
+const isMouthNext = (w: WormState) => w.round % 3 === 2;
+
+// attacks when it's where it wants to be. Before it swims on, so that the
+// charge starts right where its last move ended
+function attackFrom(
+  state: GameState,
+  worm: Enemy,
+  heard: Point,
+  now: number,
+): boolean {
+  const w = worm.worm!;
   const at = { x: worm.tileX, y: worm.tileY };
-  if (!w.goal || distance(at, w.goal) > 0) return;
-  w.goal = null;
+  // the goal moves along with the player, so close is good enough
+  const off = w.goal ? distance(at, w.goal) : Infinity;
+  if (off > 1) return false;
+  if (off === 0) w.goal = null;
+  const mouth = isMouthNext(w);
+  const [min, max] = WORM_ATTACK_DISTANCE[mouth ? 'mouth' : 'charge'];
   const dx = heard.x - at.x,
     dy = heard.y - at.y;
   const sideways = Math.abs(dx) > Math.abs(dy);
   const along = Math.max(Math.abs(dx), Math.abs(dy)),
     across = Math.min(Math.abs(dx), Math.abs(dy));
-  if (along >= min && along <= max && across <= 3) {
-    const way = sideways
-      ? { x: Math.sign(dx), y: 0 }
-      : { x: 0, y: Math.sign(dy) };
-    if (!mouth) {
-      // first in line with the player
-      if (across > 1) {
-        w.goal = sideways ? { x: at.x, y: heard.y } : { x: heard.x, y: at.y };
-        return;
-      }
-      if (isBack(worm.dir, way.x, way.y)) return;
-    }
-    w.round++; // also when there's no room: the next attack may fit
-    if (mouth) {
-      if (isOpenSand(state, at.x, at.y) && isOpenSand(state, heard.x, heard.y))
-        return startWormAttack(state, worm, null, now);
-    } else {
-      const from = sideways ? { x: at.x, y: heard.y } : { x: heard.x, y: at.y };
-      const length = Math.ceil(WORM_CHARGE.run * WORM_CHARGE.speed);
-      let free = 0;
-      while (
-        free <= length &&
-        isOpenSand(state, from.x + way.x * free, from.y + way.y * free)
-      )
-        free++;
-      if (free > length) {
-        worm.dir = dirBetween(from.x, from.y, from.x + way.x, from.y + way.y);
-        Object.assign(worm, { tileX: from.x, tileY: from.y });
-        return startWormAttack(state, worm, way, now);
-      }
+  // up to 5 aside: 3 is what it aims for, and a runner gets a bit ahead of it
+  if (along < min || along > max || across > 5) return false;
+  const way = sideways
+    ? { x: Math.sign(dx), y: 0 }
+    : { x: 0, y: Math.sign(dy) };
+  if (!mouth) {
+    // first in line with the player
+    if (across > 1) {
+      w.goal = sideways ? { x: at.x, y: heard.y } : { x: heard.x, y: at.y };
+      return false;
     }
   }
+  w.goal = null; // it attacks now, or else from another side
+  if (!mouth && isBack(worm.dir, way.x, way.y)) return false;
+  w.round++; // also when there's no room: the next attack may fit
+  if (mouth) {
+    if (!isOpenSand(state, at.x, at.y) || !isOpenSand(state, heard.x, heard.y))
+      return false;
+    startWormAttack(state, worm, null, now);
+    return true;
+  }
+  const attack = { ...at, charge: way } as WormAttack;
+  const reach = (t: number) => distance(at, chargeAt(attack, t));
+  const up = Math.floor(reach(WORM_CHARGE.warn)),
+    end = Math.ceil(reach(WORM_CHARGE.warn + WORM_CHARGE.run));
+  for (let i = 0; i <= end; i++)
+    if (
+      !isOpenSand(
+        state,
+        at.x + way.x * i,
+        at.y + way.y * i,
+        i < up ? SWIM_ROOM : undefined,
+      )
+    )
+      return false;
+  worm.dir = dirBetween(0, 0, way.x, way.y);
+  startWormAttack(state, worm, way, now);
+  return true;
 }
 
 export function updateWorm(
@@ -446,7 +483,7 @@ export function updateWorm(
     stepped &&
     tick >= w.deafUntil &&
     state.map[feet.y]?.[feet.x] !== OASIS &&
-    distance(ears, feet) <= WORM_HEAR_RADIUS
+    distance(ears, feet) <= (w.heard ? WORM_HUNT_RADIUS : WORM_HEAR_RADIUS)
   ) {
     if (!w.heard) {
       showToast(hud, 'The sand rumbles... something heard you');
@@ -461,7 +498,10 @@ export function updateWorm(
     w.heard = feet;
     w.heardAt = tick;
   }
-  if (w.attack?.charge) return updateCharge(state, hud, worm, now);
+  if (w.attack?.charge) {
+    if (tick < w.attack.endsAt) return updateCharge(state, hud, worm, now);
+    endCharge(worm, w.attack);
+  }
   if (w.attack) return updateMouth(state, hud, worm, now, walkable);
 
   if (w.heard && tick - w.heardAt > WORM_FORGET_TICKS) {
