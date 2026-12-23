@@ -262,7 +262,7 @@ function chargeBody(attack: WormAttack, t: number): Picture {
     GIRTH;
   const girth = (s: number) =>
     GIRTH *
-    (1 + 0.14 * Math.exp(-s / 9)) * // the lips stand out
+    (1 + 0.14 * (1 - dive) * Math.exp(-s / 9)) * // the lips stand out
     (1 - (0.25 * s) / LONG);
 
   const depths = new Float32Array(pic.w * pic.h).fill(-Infinity);
