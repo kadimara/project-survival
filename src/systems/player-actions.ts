@@ -20,6 +20,8 @@ import {
   PLAYER_ATK_COOLDOWN_TICKS,
   PLAYER_ATK_DAMAGE,
   PLAYER_WATER_MOVE_TICKS,
+  PLAYER_FIRE_REGEN_RADIUS,
+  PLAYER_FIRE_REGEN_TICKS,
   PLAYER_REGEN_TICKS,
   PLAYER_REST_TICKS,
   POOP_WASTE_SHARE,
@@ -111,7 +113,12 @@ export function regenHealth(state: GameState, hud: HudRefs): void {
   const { player, tick } = state;
   const rested = tick - Math.max(player.nextMoveAt, player.nextAttackAt);
   if (player.hp >= player.maxHp || rested < PLAYER_REST_TICKS) return;
-  if (rested % PLAYER_REGEN_TICKS) return;
+  const warm = [...state.campfires.values()].some(
+    ({ x, y }) =>
+      Math.hypot(x - player.tileX, y - player.tileY) <=
+      PLAYER_FIRE_REGEN_RADIUS,
+  );
+  if (rested % (warm ? PLAYER_FIRE_REGEN_TICKS : PLAYER_REGEN_TICKS)) return;
   player.hp = Math.min(player.maxHp, player.hp + 1);
   updateHud(state, hud);
 }

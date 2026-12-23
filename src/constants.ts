@@ -487,9 +487,12 @@ export const PLAYER_MOVE_HP_COST = 0.5;
 // hp spent per landed player attack (unarmed or with a weapon), same
 // exertion-cost mechanic as PLAYER_MOVE_HP_COST
 export const PLAYER_ATK_HP_COST = 1;
-// standing still long enough gives 1 hp back every REGEN_TICKS
+// standing still long enough gives 1 hp back every REGEN_TICKS, and much more
+// often within the bright part of a campfire's light (in tiles)
 export const PLAYER_REST_TICKS = 8;
-export const PLAYER_REGEN_TICKS = 8;
+export const PLAYER_REGEN_TICKS = 20;
+export const PLAYER_FIRE_REGEN_TICKS = 4;
+export const PLAYER_FIRE_REGEN_RADIUS = 5;
 // hp restored by using (eating) a held rawMeat item — weaker than
 // MEAT_HEAL_AMOUNT below, since cooking it on a campfire (see
 // systems/cooking.ts) is the upgrade path, not a requirement
