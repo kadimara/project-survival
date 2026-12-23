@@ -670,7 +670,7 @@ export function render(state: GameState, now: number): void {
   if (display.night && (display.lighting || !pixelArt))
     drawDarkness(state, camX, camY);
 
-  // a guardian's eyes and mouth glow in the dark
+  // a guardian's eyes glow in the dark
   if (pixelArt && display.night && display.lighting)
     for (const enemy of state.enemies)
       if (enemy.type === 'boulderGuardian' && !isDormant(enemy))
