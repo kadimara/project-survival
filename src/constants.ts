@@ -494,7 +494,7 @@ export const RAW_MEAT_HEAL_AMOUNT = 20;
 // hp restored by using (eating) a held meat item, see useHeldItem in
 // systems/player-actions.ts — the best healing option, same role energy
 // used to fill
-export const MEAT_HEAL_AMOUNT = 50;
+export const MEAT_HEAL_AMOUNT = 100;
 // hp restored by using (eating) a held cactusFruit item, same mechanic as
 // MEAT_HEAL_AMOUNT above (see useHeldItem in systems/player-actions.ts)
 export const CACTUS_FRUIT_HEAL_AMOUNT = 50;
