@@ -50,6 +50,7 @@ import { applyZoom, fitCanvasDisplaySize, screenToTile } from './render/camera';
 import { bfsToAdjacent, inRange, isAdjacent } from './systems/pathfinding';
 import {
   attemptPlayerAttack,
+  canPutDown,
   computeClickPath,
   doPickup,
   doPlace,
@@ -129,11 +130,12 @@ function handleClick(
   // pickup/place so the player can pass through busy areas without
   // interacting with what's there
   if (!ctrlKey) {
-    if (getHeld(player, hand)) {
+    const held = getHeld(player, hand);
+    if (held && canPutDown(state, held, x, y)) {
       tryPlaceAt(state, x, y, walkable, hand);
       return;
     }
-    if (occupantAt(state, x, y) || floorAt(state, x, y)) {
+    if (!held && (occupantAt(state, x, y) || floorAt(state, x, y))) {
       trySelectPickup(state, x, y, walkable, hand);
       return;
     }

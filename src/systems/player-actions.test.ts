@@ -13,6 +13,7 @@ import {
 import { walkable } from '../state/state';
 import {
   attemptPlayerAttack,
+  canPutDown,
   doPickup,
   doPlace,
   stepAlongPath,
@@ -301,6 +302,24 @@ describe('trySelectPickup', () => {
       hand: 'left',
     });
     expect(state.player.heldLeft).toBeNull();
+  });
+});
+
+describe('canPutDown', () => {
+  it('keeps a weapon in hand, except on the own tile and to melt it down', () => {
+    const state = createTestGameState();
+    const { tileX: x, tileY: y } = state.player;
+    state.obstacles.set(`${x + 2},${y}`, 'furnace');
+    state.obstacles.set(`${x + 3},${y}`, 'campfire');
+
+    for (const weapon of ['sword', 'bow'] as const) {
+      expect(canPutDown(state, weapon, x + 1, y)).toBe(false);
+      expect(canPutDown(state, weapon, x + 3, y)).toBe(false);
+      expect(canPutDown(state, weapon, x, y)).toBe(true);
+    }
+    expect(canPutDown(state, 'sword', x + 2, y)).toBe(true);
+    expect(canPutDown(state, 'bow', x + 2, y)).toBe(false); // it would burn
+    expect(canPutDown(state, 'ore', x + 1, y)).toBe(true);
   });
 });
 

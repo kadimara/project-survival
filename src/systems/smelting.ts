@@ -19,7 +19,7 @@ const FURNACE_SURVIVORS: ReadonlySet<ItemType> = new Set(['ingot']);
 // ore -> ingot -> sword lineage is reversible via the furnace
 const SMELTS_TO_INGOT: ReadonlySet<ItemType> = new Set(['ore', 'sword']);
 
-function outcomeFor(item: ItemType): FurnaceOutcome {
+export function outcomeFor(item: ItemType): FurnaceOutcome {
   if (SMELTS_TO_INGOT.has(item)) return 'smelting';
   return FURNACE_SURVIVORS.has(item) ? 'survived' : 'destroyed';
 }

@@ -2,6 +2,7 @@
 // food, and attacking enemies. Raw key tracking (which keys are currently
 // held) lives in input/player-input.ts.
 import type {
+  CarryType,
   Dir,
   FloorType,
   GameState,
@@ -59,7 +60,7 @@ import {
 } from './combat';
 import { tryCombine } from './combine';
 import { dumpInCampfire } from './cooking';
-import { dumpInFurnace } from './smelting';
+import { dumpInFurnace, outcomeFor } from './smelting';
 import { showToast, updateHud } from '../ui/hud';
 
 // advances the player one tile onto open ground, spending move hp. Returns
@@ -422,6 +423,20 @@ export function trySelectPickup(
 }
 
 // same deferred-resolution note as trySelectPickup above
+// a weapon only goes down where the player stands, or into a furnace that
+// makes something of it: a click that just misses an enemy must not drop it
+export function canPutDown(
+  state: GameState,
+  held: CarryType,
+  x: number,
+  y: number,
+): boolean {
+  if (!(held in WEAPON_DEFS)) return true;
+  if (state.obstacles.get(x + ',' + y) === 'furnace')
+    return outcomeFor(held as ItemType) === 'smelting';
+  return x === state.player.tileX && y === state.player.tileY;
+}
+
 export function tryPlaceAt(
   state: GameState,
   x: number,
