@@ -126,10 +126,9 @@ function mouthGround(attack: WormAttack, t: number): Picture {
   const h = Math.ceil(w * FLATTEN);
   const pic = new Picture(x - w / 2, y - h / 2, w, h);
   const shutting = (attack.endsAt - attack.startsAt - t) / WORM_MOUTH.shut;
-  const wide =
-    Math.min(ease((t + 0.5) / WORM_MOUTH.open), ease(shutting)) * (w / 2);
+  const wide = Math.min(ease((t + 0.5) / 2.5), ease(shutting)) * (w / 2);
   const mouth =
-    Math.min(ease((t - 1) / (WORM_MOUTH.open - 1)), ease(shutting)) * MOUTH;
+    Math.min(ease((t + 0.3) / WORM_MOUTH.open), ease(shutting)) * MOUTH;
   if (wide > 4)
     // streaks of sand that run to the mouth
     pic.ellipse(x, y, wide, wide * FLATTEN, (px, py, d) => {
@@ -172,8 +171,8 @@ function chargeBody(attack: WormAttack, t: number): Picture {
   );
   if (run <= 0) return pic;
   const left = WORM_CHARGE.run - run;
-  const up = ease(run / 3 + 0.12) * (1 - ease(1 - left / 2.5));
-  const dive = ease(1 - (left - 1) / (WORM_CHARGE.dive - 1));
+  const up = ease(run / 2 + 0.12) * (1 - ease(1 - left / 1.6));
+  const dive = ease(1 - (left - 0.8) / WORM_CHARGE.dive);
   // how high the middle of its body is, `s` px behind the head
   const height = (s: number) =>
     up *
@@ -320,8 +319,8 @@ function chargeBody(attack: WormAttack, t: number): Picture {
 }
 
 // the sand itself bulges over something that moves right under it: a hump at
-// each spot, `high` 1 at most. The ripples run over it, with light on the side
-// of the sun and shadow on the other
+// each spot, `high` 1 at most. The ripples run over it, with a little shadow
+// on the side away from the sun
 function bulge(
   pic: Picture,
   spots: (Point & { r: number; high: number })[],
@@ -362,9 +361,7 @@ function bulge(
         // loose blocks of sand, fewer where it's lower
         const block = bayer(Math.floor(px / CHUNK), Math.floor(py / CHUNK));
         if (block < heights[at] * 0.9) pic.set(px, py, 's');
-      } else if (slope < -0.1 && dots < -slope * 1.9 - 0.2)
-        pic.set(px, py, '5');
-      else pic.set(px, py, sandSlot(px, py + Math.floor(heights[at] * 13)));
+      } else pic.set(px, py, sandSlot(px, py + Math.floor(heights[at] * 7)));
     }
 }
 

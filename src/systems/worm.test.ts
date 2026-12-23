@@ -15,7 +15,7 @@ import {
   WORM_TREASURE,
 } from '../constants';
 import type { Enemy, GameState } from '../types/types';
-import { makeEnemy } from '../entities/entities';
+import { dirBetween, makeEnemy } from '../entities/entities';
 import {
   chargeAt,
   enemyAtClick,
@@ -272,6 +272,7 @@ describe('where it can come up', () => {
         seen.add(
           attack.charge ? `${attack.charge.x},${attack.charge.y}` : 'mouth',
         );
+      if (attack && !attack.charge) worm.worm!.attack = null; // before it kills
     }
     expect([...seen].sort()).toEqual(['-1,0', '0,-1', '0,1', '1,0', 'mouth']);
   });
@@ -291,14 +292,15 @@ describe.each([
   beforeEach(() => {
     worm.tileX = X - charge.x * 11;
     worm.tileY = Y - charge.y * 11;
+    worm.dir = dirBetween(0, 0, charge.x, charge.y);
     startWormAttack(state, worm, charge, 0);
   });
 
   it('hits a player in its way once, throws them aside and moves on', () => {
     const { player } = state;
-    tick(WORM_CHARGE.warn + 4);
+    tick(WORM_CHARGE.warn + 2);
     expect(player.hp).toBe(PLAYER_MAX_HP);
-    tick(total - WORM_CHARGE.warn - 4);
+    tick(total - WORM_CHARGE.warn - 2);
     expect(player.hp).toBe(PLAYER_MAX_HP - ENEMY_DEFS.sandworm.atkDamage);
     expect(along(player.tileX, player.tileY)).toBeGreaterThan(2);
     expect(
@@ -352,6 +354,29 @@ describe('mouth', () => {
     expect(enemyAtClick(state, X + 7, Y)).toBe(worm);
     expect(enemyAtClick(state, X + 8, Y)).toBeUndefined();
     expect(isEnemyAt(state, X + 5, Y)).toBe(false);
+  });
+
+  it('opens right under the player, who has just enough time to run out', () => {
+    for (const late of [2, 5]) {
+      state = createTestGameState();
+      putPlayer(X, Y);
+      worm = makeEnemy('sandworm', X + 8, Y);
+      worm.worm!.deafUntil = 0;
+      worm.worm!.round = 2;
+      state.enemies.push(worm);
+      for (let i = 0; i < 100 && !worm.worm!.attack; i++) {
+        putPlayer(X + (i % 2), Y);
+        tick();
+      }
+      const { tileX, tileY } = state.player;
+      expect(worm.worm!.attack).toMatchObject({ x: tileX, y: tileY });
+      tick(late);
+      for (let i = 1; i <= WORM_MOUTH.open - late; i++) {
+        putPlayer(tileX + i, tileY);
+        tick();
+      }
+      expect(state.enemies.includes(worm)).toBe(late === 2);
+    }
   });
 
   it('kills a player who stands still within a second, and leaves the new world alone', () => {

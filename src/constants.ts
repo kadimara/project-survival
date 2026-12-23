@@ -564,15 +564,16 @@ export const WORM_REST_TICKS = 24; // after an attack
 export const WORM_SINK_TICKS = 3;
 export const WORM_HIDE_TICKS = 8;
 export const WORM_LOST_TICKS = 480; // after losing the player
-// how far from the player each attack starts
-export const WORM_ATTACK_DISTANCE = { charge: [9, 13], mouth: [4, 5] };
+// how close it swims up before each attack; the mouth then opens right under
+// the player
+export const WORM_ATTACK_DISTANCE = { charge: [10, 14], mouth: [4, 5] };
 export const WORM_HUNT_SPEED = 2; // tiles per tick, under the sand
 // `warn`: coming up, still out of sight. `dive`: how long before the end of its
 // run the head goes back under. `speed` in tiles per tick
-export const WORM_CHARGE = { warn: 2, run: 14, dive: 4, speed: 1.2 };
+export const WORM_CHARGE = { warn: 2, run: 7, dive: 2, speed: 2 };
 // opening, pulling (at `least` this long when a stone shuts it), closing
 export const WORM_MOUTH = {
-  open: 4,
+  open: 6, // three steps take the player out of it: half of this to react
   pull: 24,
   least: 8,
   shut: 2,

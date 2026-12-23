@@ -449,8 +449,10 @@ function attackFrom(
   if (!mouth && isBack(worm.dir, way.x, way.y)) return false;
   w.round++; // also when there's no room: the next attack may fit
   if (mouth) {
-    if (!isOpenSand(state, at.x, at.y) || !isOpenSand(state, heard.x, heard.y))
-      return false;
+    if (!isOpenSand(state, heard.x, heard.y)) return false;
+    // nobody sees it go the last bit
+    worm.tileX = heard.x;
+    worm.tileY = heard.y;
     startWormAttack(state, worm, null, now);
     return true;
   }
