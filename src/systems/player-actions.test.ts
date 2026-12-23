@@ -9,6 +9,9 @@ import {
   PLAYER_ATK_COOLDOWN_TICKS,
   PLAYER_ATK_DAMAGE,
   PLAYER_ATK_HP_COST,
+  PLAYER_MAX_HP,
+  PLAYER_REGEN_TICKS,
+  PLAYER_REST_TICKS,
 } from '../constants';
 import { walkable } from '../state/state';
 import {
@@ -16,6 +19,7 @@ import {
   canPutDown,
   doPickup,
   doPlace,
+  regenHealth,
   stepAlongPath,
   tryPlaceAt,
   tryPlayerStep,
@@ -211,6 +215,31 @@ describe('tryPlayerStep', () => {
 
     expect(moved).toBe(false);
     expect(state.footprints).toHaveLength(0);
+  });
+});
+
+describe('regenHealth', () => {
+  it('heals only after a rest from walking and hitting, up to full hp', () => {
+    const state = createTestGameState();
+    const hud = createTestHudRefs();
+    const { player } = state;
+    const wait = (ticks: number) => {
+      for (let i = 0; i < ticks; i++) {
+        state.tick++;
+        regenHealth(state, hud);
+      }
+    };
+    for (const last of ['nextMoveAt', 'nextAttackAt'] as const) {
+      player.hp = 50;
+      player[last] = state.tick;
+      wait(PLAYER_REST_TICKS - 1);
+      expect(player.hp).toBe(50);
+      wait(1 + 2 * PLAYER_REGEN_TICKS);
+      expect(player.hp).toBe(53);
+    }
+    player.hp = PLAYER_MAX_HP - 0.5;
+    wait(PLAYER_REGEN_TICKS * 3);
+    expect(player.hp).toBe(PLAYER_MAX_HP);
   });
 });
 

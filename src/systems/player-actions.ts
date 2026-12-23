@@ -20,6 +20,8 @@ import {
   PLAYER_ATK_COOLDOWN_TICKS,
   PLAYER_ATK_DAMAGE,
   PLAYER_WATER_MOVE_TICKS,
+  PLAYER_REGEN_TICKS,
+  PLAYER_REST_TICKS,
   POOP_WASTE_SHARE,
   TICK_MS,
   weaponRange,
@@ -102,6 +104,16 @@ export function tryPlayerStep(
   player.nextMoveAt =
     state.tick + (enteringWater ? PLAYER_WATER_MOVE_TICKS : 1);
   return true;
+}
+
+// per-tick: heals a player who neither walks nor hits, after a short rest
+export function regenHealth(state: GameState, hud: HudRefs): void {
+  const { player, tick } = state;
+  const rested = tick - Math.max(player.nextMoveAt, player.nextAttackAt);
+  if (player.hp >= player.maxHp || rested < PLAYER_REST_TICKS) return;
+  if (rested % PLAYER_REGEN_TICKS) return;
+  player.hp = Math.min(player.maxHp, player.hp + 1);
+  updateHud(state, hud);
 }
 
 // takes the next step of player.path, if one is due. The step is only shifted

@@ -54,6 +54,7 @@ import {
   computeClickPath,
   doPickup,
   doPlace,
+  regenHealth,
   stepAlongPath,
   tryMove,
   tryPlaceAt,
@@ -534,6 +535,7 @@ export function initColonyGame(): void {
       stepAlongPath(state, hud, walkableFn);
     }
 
+    regenHealth(state, hud);
     updateBerryBushes(state);
     updateSmelters(state);
     updateCampfireJobs(state);
