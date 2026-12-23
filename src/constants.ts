@@ -502,7 +502,7 @@ export const CACTUS_FRUIT_HEAL_AMOUNT = 50;
 // than MEAT_HEAL_AMOUNT/CACTUS_FRUIT_HEAL_AMOUNT, since berries are the
 // reliable renewable staple (see systems/farming.ts) rather than the best
 // healing option.
-export const BERRY_HEAL_AMOUNT = 25;
+export const BERRY_HEAL_AMOUNT = 20;
 // the player poops when at least this share of a food's healing is wasted
 export const POOP_WASTE_SHARE = 0.8;
 
