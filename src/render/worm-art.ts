@@ -429,8 +429,9 @@ function drawTrail(
 function around(path: Point[]): Picture {
   const xs = path.map((p) => p.x),
     ys = path.map((p) => p.y);
-  const left = Math.min(...xs) - 34,
-    top = Math.min(...ys) - 30;
+  // in line with the blocks of the blocky style, or its trail flickers
+  const left = Math.floor((Math.min(...xs) - 34) / CHUNK) * CHUNK,
+    top = Math.floor((Math.min(...ys) - 30) / CHUNK) * CHUNK;
   return new Picture(
     left,
     top,
