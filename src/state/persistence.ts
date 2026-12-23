@@ -279,10 +279,10 @@ interface SavedEnemy {
   hp: number;
   maxHp: number;
   // absent on saves from before enemy types existed — loadGame defaults
-  // both to a cockroach with no home, same as a pre-existing enemy always was
+  // both to a jerboa with no home, same as a pre-existing enemy always was
   type?: EnemyType;
   home?: Point | null;
-  // absent on saves from before cockroach food-stealing existed — defaults to
+  // absent on saves from before jerboa food-stealing existed — defaults to
   // not carrying anything
   carrying?: ItemType | null;
   // absent on saves from before stealing had a cooldown
@@ -426,8 +426,8 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
 
   const enemies = data.enemies.map((se) => {
     const e = makeEnemy(
-      // saves from before the cockroaches have 'jerboa' or nothing here
-      se.type === 'boulderGuardian' ? se.type : 'cockroach',
+      // for a short while they were saved as 'cockroach'
+      se.type === 'boulderGuardian' ? se.type : 'jerboa',
       se.tileX,
       se.tileY,
       se.home ?? null,

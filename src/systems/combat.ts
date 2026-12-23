@@ -98,9 +98,9 @@ export function damageEnemy(
     '-' + amount,
     '#e8a838',
   );
-  // any hit (not just a lethal one) knocks loose whatever food a cockroach has
+  // any hit (not just a lethal one) knocks loose whatever food a jerboa has
   // stolen — additive to the unconditional dropItem drop below on death, so
-  // a killed food-carrying cockroach drops both
+  // a killed food-carrying jerboa drops both
   if (enemy.carrying) {
     placeItemNear(state, enemy.tileX, enemy.tileY, enemy.carrying);
     enemy.carrying = null;

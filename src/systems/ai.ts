@@ -174,7 +174,7 @@ export function updateEnemy(
   // been pulled leashRadius away, even with the player still in sight, and
   // then ignores the player until it's back within aggroRadius of home —
   // otherwise it would re-sight and re-leash every tick, frozen in place.
-  // Never applies to a cockroach — home is always null.
+  // Never applies to a jerboa — home is always null.
   const leashed =
     enemy.home !== null &&
     Math.hypot(enemy.tileX - enemy.home.x, enemy.tileY - enemy.home.y) >
@@ -277,7 +277,7 @@ export function updateEnemy(
     return;
   }
 
-  // wander: occasionally pick a spot near `home` (or, for a cockroach with no
+  // wander: occasionally pick a spot near `home` (or, for a jerboa with no
   // home, near its own current tile — identical to this file's previous
   // behavior) and walk to it. Anchoring to `home` rather than re-centering
   // on the current tile each cycle is what keeps a guardian visibly active

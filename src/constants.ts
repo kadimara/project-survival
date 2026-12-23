@@ -508,8 +508,8 @@ export const POOP_WASTE_SHARE = 0.8;
 
 // food items that heal on use/eat, and by how much — shared by
 // player-actions.ts's useHeldItem (the player eating) and systems/ai.ts (a
-// cockroach sensing/stealing food, then eating it once it's fled far enough —
-// see ENEMY_DEFS.cockroach's foodSenseRadius and resolveEat in ai.ts), so
+// jerboa sensing/stealing food, then eating it once it's fled far enough —
+// see ENEMY_DEFS.jerboa's foodSenseRadius and resolveEat in ai.ts), so
 // "what counts as food" stays in one place. Anything not listed here isn't
 // food to either of them.
 export const FOOD_HEAL_AMOUNTS: Partial<Record<ItemType, number>> = {
@@ -524,10 +524,10 @@ export const FOOD_HEAL_AMOUNTS: Partial<Record<ItemType, number>> = {
 // mirrors WEAPON_DEFS' per-variant-table shape); a few timing knobs stay
 // flat/global since no type diverges on them yet — trivial to move into
 // ENEMY_DEFS later if one needs to. ----
-export const COCKROACH_COUNT = 12; // first-pass balance number, easy to retune
+export const JERBOA_COUNT = 12; // first-pass balance number, easy to retune
 // in ticks — see PLAYER_ATK_COOLDOWN_TICKS's comment on why this is
 // gated against state.tick rather than wall-clock time
-// how long a cockroach leaves food alone after stealing some, so one of them
+// how long a jerboa leaves food alone after stealing some, so one of them
 // can't empty every bush around the player
 export const STEAL_COOLDOWN_TICKS = 60_000 / TICK_MS;
 export const ENEMY_LOSE_AGGRO_MS = 4000;
@@ -540,9 +540,9 @@ export const ENEMY_SPAWN_MIN_DIST = 10; // keep initial spawns away from the pla
 // this instead of taking flat constants, and systems/ai.ts's updateEnemy
 // reads it every tick, so a new enemy type is a data addition here rather
 // than a rearchitecture. `leashRadius` is only consulted when the enemy has
-// a non-null `home` (see ai.ts) — a cockroach never leashes (home is always
+// a non-null `home` (see ai.ts) — a jerboa never leashes (home is always
 // null), so Infinity there is just "never applies", not a real distance.
-// `fleesOnSight`/`fleeRadius`/`foodSenseRadius` are all "off" (0
+// `fleesOnSight`/`fleeRadius`/`foodSenseRadius`/`hopHeight` are all "off" (0
 // or false) for a type that doesn't use them, rather than omitted, so every
 // entry has the same shape. First-pass balance numbers throughout, easy to
 // retune.
@@ -576,19 +576,24 @@ export const ENEMY_DEFS: Record<
     // wandering — see findNearestFoodItem in ai.ts. 0 = doesn't forage at
     // all.
     foodSenseRadius: number;
+    // per-frame cosmetic hop-arc height in px, applied only at draw time
+    // (see render.ts) — purely visual, no effect on movement speed/timing.
+    // 0 = no hop, draws flat like every other enemy.
+    hopHeight: number;
     dropItem: ItemType | null;
     colors: { primary: string; secondary: string };
     inset: number;
   }
 > = {
-  // a skittish crawler that roams the *entire* map (home is always null, unlike
+  // a small skittish desert rodent (the mouse-kangaroo/jerboa Dune
+  // references) that roams the *entire* map (home is always null, unlike
   // the guardian) searching for loose food, steals one when it finds it,
   // and never fights back — see updateEnemy in systems/ai.ts for the
   // flee/forage state machine. atkDamage/atkCooldownTicks are inert
   // (fleesOnSight is true, so it never reaches the attack branch) but kept
   // as explicit values rather than omitted, since every ENEMY_DEFS entry
   // shares the same shape.
-  cockroach: {
+  jerboa: {
     maxHp: 4,
     atkDamage: 0,
     atkCooldownTicks: 2,
@@ -605,8 +610,12 @@ export const ENEMY_DEFS: Record<
     // the largest of the three radii — it's meant to find food anywhere on
     // the map over repeated wander cycles, not just nearby
     foodSenseRadius: 12,
+    hopHeight: 4,
     dropItem: 'rawMeat',
-    colors: { primary: '#69422a', secondary: '#2a1f24' },
+    // same sandstone as the guardian on purpose (the user asked for "the
+    // same color") — a smaller inset (below) is what tells them apart
+    // visually
+    colors: { primary: '#9c8465', secondary: '#5e4b34' },
     inset: 5,
   },
   // lives in a specific boulder-cluster structure (see
@@ -615,7 +624,7 @@ export const ENEMY_DEFS: Record<
   // looking just like the rocks around it (see isDormant in state/state.ts),
   // until the player comes close or hits it. Then it opens up, jumps at them, chases, gives
   // up at leashRadius, and walks home (wanderRadius 0) to sleep again. Never
-  // flees or forages — all four cockroach-specific fields are off.
+  // flees or forages — all four jerboa-specific fields are off.
   boulderGuardian: {
     maxHp: 5,
     atkDamage: 5, // about 3 bites in a fight without a weapon
@@ -628,6 +637,7 @@ export const ENEMY_DEFS: Record<
     fleesOnSight: false,
     fleeRadius: 0,
     foodSenseRadius: 0,
+    hopHeight: 0,
     dropItem: null, // made of stone
     colors: { primary: '#5f5853', secondary: '#2a1f24' },
     inset: 3,
