@@ -102,6 +102,14 @@ describe('loadGame', () => {
     expect(loadGame(createTestRefs())!.map).toEqual(state.map);
   });
 
+  it('keeps a thumper pounding', () => {
+    const state = createTestGameState();
+    state.items.set('3,4', { x: 3, y: 4, type: 'thumper', pounding: true });
+    state.items.set('5,4', { x: 5, y: 4, type: 'thumper' });
+    saveGame(state);
+    expect(loadGame(createTestRefs())!.items).toEqual(state.items);
+  });
+
   it('keeps what a sandworm ate, and adds worms only to saves from before there were several', () => {
     const state = createTestGameState();
     const worm = makeEnemy('sandworm', 40, 40);

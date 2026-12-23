@@ -66,6 +66,7 @@ import {
 import { tryCombine } from './combine';
 import { dumpInCampfire } from './cooking';
 import { dumpInFurnace } from './smelting';
+import { startThumper } from './worm';
 import { showToast, updateHud } from '../ui/hud';
 
 // advances the player one tile onto open ground, spending move hp. Returns
@@ -402,6 +403,7 @@ export function doPlace(
     if (target !== null) return; // occupied, no matching recipe: stays in hand
     setOccupant(state, x, y, held);
     spawnFloatingText(state, player, 'placed ' + held, '#ecdfc4');
+    if (held === 'thumper') startThumper(state, hud, x, y);
     setHeld(player, hand, null);
     updateHud(state, hud);
     return;

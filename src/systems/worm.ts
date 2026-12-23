@@ -2,6 +2,7 @@
 // and hunts them with two attacks: a charge (half out of the sand, past the
 // player from any of the four sides) and a mouth that opens in the ground and pulls
 // everything loose into it. Every third attack is the mouth; then it rests.
+// A pounding thumper calls the nearest worm, which opens its mouth under it.
 import type {
   Dir,
   Enemy,
@@ -17,6 +18,7 @@ import {
   MAP_W,
   TICK_MS,
   WORM_ATTACK_DISTANCE,
+  WORM_CALL_SINK_DISTANCE,
   WORM_CHARGE,
   WORM_FORGET_TICKS,
   WORM_HIDE_TICKS,
@@ -481,6 +483,56 @@ function comeUp(w: WormState): void {
   w.trail = [];
 }
 
+// switches on a thumper the player just put down
+export function startThumper(
+  state: GameState,
+  hud: HudRefs,
+  x: number,
+  y: number,
+): void {
+  state.items.get(x + ',' + y)!.pounding = true;
+  showToast(
+    hud,
+    !isOpenSand(state, x, y)
+      ? 'No worm can come up here. A thumper needs open sand around it'
+      : state.enemies.some((e) => e.worm)
+        ? 'Thump... thump... A worm is on its way. Get away from here!'
+        : 'Thump... thump... But there is no worm left to hear it',
+  );
+}
+
+// the thumper that calls this worm: the nearest worm answers, however far it is
+function callOf(state: GameState, worm: Enemy): Point | undefined {
+  const from = (e: Enemy, p: Point) => distance({ x: e.tileX, y: e.tileY }, p);
+  for (const item of state.items.values())
+    if (
+      item.pounding &&
+      isOpenSand(state, item.x, item.y) &&
+      !state.enemies.some((e) => e.worm && from(e, item) < from(worm, item))
+    )
+      return item;
+}
+
+// swims to the thumper, out of sight for the last bit, and opens its mouth there
+function answer(state: GameState, worm: Enemy, at: Point, now: number): void {
+  const w = worm.worm!;
+  const ears = { x: worm.tileX, y: worm.tileY };
+  const far = distance(ears, at);
+  w.heard = null;
+  if (far <= WORM_HUNT_SPEED) {
+    worm.tileX = at.x;
+    worm.tileY = at.y;
+    return startWormAttack(state, worm, null, now);
+  }
+  if (far <= WORM_CALL_SINK_DISTANCE) w.sankAt ??= now;
+  else if (w.sankAt !== null) comeUp(w);
+  // when something is in the way it swims around for a bit, then tries again
+  if (!w.goal || distance(ears, w.goal) === 0 || Math.random() < 1 / 8)
+    w.goal = { x: at.x, y: at.y };
+  swim(state, worm, w.goal, WORM_HUNT_SPEED);
+  w.goal ??= roamGoal();
+}
+
 export function updateWorm(
   state: GameState,
   hud: HudRefs,
@@ -494,7 +546,9 @@ export function updateWorm(
   const feet = { x: player.tileX, y: player.tileY };
   const stepped = w.feet !== null && distance(feet, w.feet) > 0;
   w.feet = feet;
+  const call = callOf(state, worm);
   if (
+    !call &&
     stepped &&
     tick >= w.deafUntil &&
     state.map[feet.y]?.[feet.x] !== OASIS &&
@@ -521,6 +575,7 @@ export function updateWorm(
     endCharge(worm, w.attack);
   }
   if (w.attack) return updateMouth(state, hud, worm, now, walkable);
+  if (call) return answer(state, worm, call, now);
 
   const patience = w.attacked ? WORM_FORGET_TICKS : WORM_SEARCH_TICKS;
   if (w.heard && tick - w.heardAt > patience) {

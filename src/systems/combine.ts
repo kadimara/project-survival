@@ -37,6 +37,8 @@ export const RECIPES: CombineRecipe[] = [
   // pole + line => fishingRod — recipe + item only for now, no fishing/
   // catch mechanic yet (see ITEM_DEFS.fishingRod in constants.ts)
   { held: 'reed', target: 'rope', result: 'fishingRod' },
+  // pole + metal foot => thumper, which calls a sandworm (see systems/worm.ts)
+  { held: 'wood', target: 'ingot', result: 'thumper' },
 ];
 
 function recipeKey(held: CarryType, target: CarryType): string {

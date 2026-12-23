@@ -575,6 +575,19 @@ describe('doPlace', () => {
     expect(place('ore')).toEqual([undefined, 'ore', 'dirt']);
   });
 
+  it('switches a thumper on when it is put down, not when it is made', () => {
+    const state = createTestGameState();
+    const hud = createTestHudRefs();
+    state.obstacles.set('5,5', 'wood');
+    state.player.heldLeft = 'ingot';
+    doPlace(state, hud, 5, 5, 'left');
+    expect(state.items.get('5,5')).toEqual({ x: 5, y: 5, type: 'thumper' });
+
+    state.player.heldLeft = 'thumper';
+    doPlace(state, hud, 9, 9, 'left');
+    expect(state.items.get('9,9')!.pounding).toBe(true);
+  });
+
   it('places a held floor tile onto an empty cell', () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();

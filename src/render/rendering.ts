@@ -500,6 +500,23 @@ export function drawFishingRodIcon(
   );
 }
 
+// a wooden frame with a metal-footed pole in it, `lift` px above the ground
+export function drawThumperIcon(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  colors: { primary: string; secondary: string },
+  lift: number,
+): void {
+  ctx.fillStyle = colors.primary;
+  ctx.fillRect(sx + 2, sy + 5, 12, 2);
+  ctx.fillRect(sx + 2, sy + 7, 2, 8);
+  ctx.fillRect(sx + 12, sy + 7, 2, 8);
+  ctx.fillRect(sx + 7, sy + 1 - lift, 2, 10);
+  ctx.fillStyle = colors.secondary;
+  ctx.fillRect(sx + 6, sy + 11 - lift, 4, 4);
+}
+
 // draws whichever visual `type` uses as a loose item — shared by
 // state.items and an in-progress furnace/campfire job (state.smelters/
 // state.campfireJobs) so a job renders exactly like the item (or, for a
@@ -535,6 +552,10 @@ export function drawItemIcon(
   }
   if (type === 'rope') {
     drawRopeIcon(ctx, sx, sy, colors);
+    return;
+  }
+  if (type === 'thumper') {
+    drawThumperIcon(ctx, sx, sy, colors, 0);
     return;
   }
   if (type === 'fishingRod') {

@@ -505,3 +505,39 @@ it('gives back everything it ate, and its treasure, when it dies', () => {
   expect(types).toEqual([...WORM_TREASURE, 'sword'].sort());
   expect([...state.obstacles.values()]).toEqual(['wood']);
 });
+
+describe('thumper', () => {
+  const put = (x: number, y: number) =>
+    state.items.set(`${x},${y}`, { x, y, type: 'thumper', pounding: true });
+
+  it('calls the nearest worm, which ignores the player and swallows it', () => {
+    const other = makeEnemy('sandworm', X + 90, Y);
+    state.enemies.push(other);
+    worm.worm!.deafUntil = 1e9; // also a resting one comes
+    put(X + 50, Y);
+    let steps = 0;
+    while (!other.worm!.attack && steps < 100) {
+      putPlayer(X + 88 + (steps++ % 2), Y); // right next to it
+      updateWorm(state, hud, worm, state.tick * 250, () => true);
+      updateWorm(state, hud, other, state.tick++ * 250, () => true);
+      expect(other.worm!.heard).toBeNull();
+    }
+    expect(steps).toBeLessThan(30);
+    expect(other.worm!.attack).toMatchObject({ x: X + 50, y: Y, charge: null });
+    expect(worm.worm!.attack).toBeNull();
+    putPlayer(X, Y);
+    for (let i = 0; i <= WORM_MOUTH.open + 1; i++)
+      updateWorm(state, hud, other, state.tick++ * 250, () => true);
+    expect(state.items.size).toBe(0);
+    expect(other.worm!.eaten).toContain('thumper'); // back when it's killed
+  });
+
+  it('calls nothing while it lies there, or on ground where no worm fits', () => {
+    state.items.set('190,150', { x: 190, y: 150, type: 'thumper' });
+    put(X + 60, Y);
+    state.obstacles.set(`${X + 61},${Y}`, 'campfire');
+    worm.worm!.goal = { x: 100, y: 100 };
+    tick();
+    expect(worm.worm!.goal).toEqual({ x: 100, y: 100 });
+  });
+});

@@ -48,6 +48,7 @@ import {
   drawFurnaceGlow,
   drawHpBar,
   drawItemIcon,
+  drawThumperIcon,
   drawProjectile,
   drawSquareEntity,
   drawStepDarken,
@@ -100,6 +101,7 @@ function* fires(state: GameState): Generator<Point> {
   yield* state.campfires.values();
 }
 
+const THUMP_MS = 1000; // between two knocks of a thumper
 const WATER_STEP_MS = 600; // how often a shrinking ripple loses a pixel
 // in water, players and animals stand WATER_DEPTH px lower, and everything
 // below WATERLINE (px from the top of their tile) is hidden
@@ -493,7 +495,35 @@ export function render(state: GameState, now: number): void {
     const sx = item.x * TILE - camX,
       sy = item.y * TILE - camY;
     if (sx < -TILE || sy < -TILE || sx > viewW || sy > viewH) continue;
-    if (pixelArt) drawSprite(ctx, display, item.type, sx, sy, lit);
+    if (item.pounding) {
+      const beat = (now / THUMP_MS + firePhase(item.x, item.y)) % 1;
+      // up slowly, down at once, and then the sand jumps up around it
+      const lift =
+        beat < 0.2 ? 0 : Math.round(4 * Math.min(1, (beat - 0.2) / 0.5));
+      if (beat < 0.45) {
+        const r = 7 + beat * 22;
+        // sand by a fire keeps its day color
+        const bright =
+          display.night && display.lighting && onLitSand(lit, sx, sy);
+        ctx.fillStyle = !pixelArt
+          ? 'rgba(90,60,30,0.45)'
+          : (bright ? palette({ ...display, night: false }) : slots)['S'];
+        for (let i = 0; i < 20; i++) {
+          if (beat > 0.25 && i % 2) continue; // it thins out
+          const angle = (i / 20) * Math.PI * 2;
+          ctx.fillRect(
+            Math.round(item.x * TILE + 8 + r * Math.cos(angle)) - camX,
+            Math.round(item.y * TILE + 13 + r * 0.6 * Math.sin(angle)) - camY,
+            beat < 0.25 ? 2 : 1,
+            1,
+          );
+        }
+      }
+      if (pixelArt) {
+        drawSprite(ctx, display, 'thumperPole', sx, sy - lift, lit);
+        drawSprite(ctx, display, 'thumperFrame', sx, sy, lit);
+      } else drawThumperIcon(ctx, sx, sy, ITEM_DEFS.thumper.colors, lift);
+    } else if (pixelArt) drawSprite(ctx, display, item.type, sx, sy, lit);
     else
       drawItemIcon(ctx, TILE, sx, sy, item.type, ITEM_DEFS[item.type].colors);
   }

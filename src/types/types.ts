@@ -42,7 +42,8 @@ export type ItemType =
   | 'berry'
   | 'poop'
   | 'rope'
-  | 'fishingRod';
+  | 'fishingRod'
+  | 'thumper';
 export type CarryType = ObstacleType | ItemType | FloorType;
 
 // 'jerboa' is a small skittish desert rodent that roams the whole map
@@ -62,6 +63,7 @@ export interface Point {
 // position-keyed map alongside its key, for convenient per-frame iteration
 export interface Item extends Point {
   type: ItemType;
+  pounding?: true; // a thumper the player put down, see systems/worm.ts
 }
 
 // a berryBush obstacle (see OBSTACLE_DEFS in constants.ts) — kept in sync

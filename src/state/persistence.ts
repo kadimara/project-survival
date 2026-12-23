@@ -240,6 +240,7 @@ const ITEM_TO_ID: Record<ItemType, number> = {
   coal: 12,
   rope: 14,
   fishingRod: 15,
+  thumper: 16,
 };
 const ID_TO_ITEM: (ItemType | undefined)[] = [
   undefined,
@@ -258,6 +259,7 @@ const ID_TO_ITEM: (ItemType | undefined)[] = [
   undefined,
   'rope',
   'fishingRod',
+  'thumper',
 ];
 
 function encodeItems(items: Map<string, Item>): number[] {
@@ -324,6 +326,7 @@ interface SaveData {
   // treats that as an empty floor map
   floorGrid?: string;
   groundItems: number[];
+  pounding?: string[]; // keys of the thumpers that are switched on
   smelters: [string, Smelter][];
   // absent on saves from before the campfire/cooking system existed —
   // loadGame defaults to no jobs in progress
@@ -344,6 +347,7 @@ export function saveGame(state: GameState): void {
     ),
     floorGrid: encodeFloorGrid(state.floor),
     groundItems: encodeItems(state.items),
+    pounding: [...state.items].flatMap(([key, i]) => (i.pounding ? [key] : [])),
     smelters: Array.from(state.smelters.entries()),
     campfireJobs: Array.from(state.campfireJobs.entries()),
     enemies: state.enemies.map((e) => ({
@@ -461,6 +465,11 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
     worms++
   )
     enemies.push(makeSandworm(sp.tileX, sp.tileY, Math.random));
+  const items = decodeItems(data.groundItems);
+  for (const key of data.pounding ?? []) {
+    const item = items.get(key);
+    if (item) item.pounding = true;
+  }
   const state: GameState = {
     refs,
     // old saves predate the tick clock — default to 0, same as a fresh game
@@ -470,7 +479,7 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
     map,
     floor,
     obstacles,
-    items: decodeItems(data.groundItems),
+    items,
     smelters: new Map(data.smelters),
     furnaces,
     campfireJobs: new Map(data.campfireJobs ?? []),

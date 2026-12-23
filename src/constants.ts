@@ -364,6 +364,10 @@ export const ITEM_DEFS: Record<
   fishingRod: {
     colors: { primary: '#8fae4a', secondary: '#a4854a' },
   },
+  // crafted from wood + ingot: pounds on the sand to call a sandworm
+  thumper: {
+    colors: { primary: '#a9773f', secondary: '#57c2c9' },
+  },
 };
 
 // ---- soil farming: a berryBush obstacle standing on soil floor spawns a
@@ -574,6 +578,7 @@ export const WORM_SINK_TICKS = 3;
 export const WORM_HIDE_TICKS = 8;
 // chance per tick that it does so while it just roams, and that it comes back up
 export const WORM_ROAM_SINK_CHANCE = 1 / 32;
+export const WORM_CALL_SINK_DISTANCE = 16; // from the thumper that calls it
 export const WORM_LOST_TICKS = 480; // after losing the player
 // how close it swims up before each attack; the mouth then opens right under
 // the player

@@ -22,6 +22,7 @@ const ALL_CARRY_TYPES: CarryType[] = [
   'poop',
   'rope',
   'fishingRod',
+  'thumper',
 ];
 
 describe('tryCombine', () => {
@@ -53,11 +54,14 @@ describe('tryCombine', () => {
     expect(tryCombine('reed', 'rope')).toBe('fishingRod');
   });
 
+  it('resolves the wood + ingot recipe to thumper', () => {
+    expect(tryCombine('wood', 'ingot')).toBe('thumper');
+  });
+
   it('returns null for non-matching pairs', () => {
     expect(tryCombine('rawMeat', 'ore')).toBeNull();
     expect(tryCombine('furnace', 'furnace')).toBeNull();
     expect(tryCombine('soil', 'stone')).toBeNull();
-    expect(tryCombine('wood', 'ingot')).toBeNull(); // retired since rope took over bow's recipe
     expect(tryCombine('stone', 'stone')).toBeNull();
   });
 
