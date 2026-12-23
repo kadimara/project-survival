@@ -520,7 +520,7 @@ export function drawWormBody(
   );
 }
 
-// in the dark, red dots show where it's going to open or charge
+// in the dark, red dots show where its mouth is going to open
 export function drawWormWarning(
   ctx: CanvasRenderingContext2D,
   state: GameState,
@@ -531,22 +531,11 @@ export function drawWormWarning(
 ): void {
   const { attack } = worm.worm!;
   const { display } = state.refs;
-  if (!attack || !display.night) return;
+  if (!attack || attack.charge || !display.night) return;
   const t = (now - attack.began) / TICK_MS;
-  if (t > (attack.charge ? WORM_CHARGE.warn + 2 : WORM_MOUTH.open)) return;
+  if (t > WORM_MOUTH.open) return;
   const { x, y } = middle(attack);
   ctx.fillStyle = palette(display).e;
-  if (attack.charge) {
-    for (let s = 0; s < WORM_CHARGE.run * WORM_CHARGE.speed * TILE; s += 12)
-      for (const side of [-24, 24])
-        ctx.fillRect(
-          Math.round(x + attack.charge * s) - camX,
-          Math.round(y + side) - camY,
-          2,
-          1,
-        );
-    return;
-  }
   for (let i = 0; i < 24; i++) {
     const angle = (i / 24) * Math.PI * 2;
     ctx.fillRect(
