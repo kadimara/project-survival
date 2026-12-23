@@ -560,7 +560,7 @@ export const WORM_CALM_TICKS = 1200; // deaf for the first 5 minutes of a world
 export const WORM_REST_TICKS = 24; // after an attack
 export const WORM_LOST_TICKS = 480; // after losing the player
 // how far from the player each attack starts
-export const WORM_ATTACK_DISTANCE = { charge: [7, 9], mouth: [4, 5] };
+export const WORM_ATTACK_DISTANCE = { charge: [6, 9], mouth: [4, 5] };
 // shaking sand, then the run: `dive` is how long before its end the head goes
 // back under. `speed` in tiles per tick
 export const WORM_CHARGE = { warn: 3, run: 14, dive: 4, speed: 1.2 };

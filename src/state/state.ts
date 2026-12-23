@@ -346,6 +346,7 @@ export function startWormAttack(
   };
   worm.worm!.goal = null;
   worm.worm!.trail = [];
+  worm.worm!.path = [];
   worm.moving = false;
   worm.px = worm.tileX * TILE;
   worm.py = worm.tileY * TILE;

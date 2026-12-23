@@ -3,6 +3,7 @@
 // player from any of the four sides) and a mouth that opens in the ground and pulls
 // everything loose into it. Every third attack is the mouth; then it rests.
 import type {
+  Dir,
   Enemy,
   GameState,
   HudRefs,
@@ -34,7 +35,7 @@ import {
 import { showToast } from '../ui/hud';
 import { OASIS } from '../worldgen/worldgen';
 import { damagePlayer } from './combat';
-import type { Walkable } from './pathfinding';
+import { findPath, type Walkable } from './pathfinding';
 
 const TRAIL_LENGTH = 6;
 
@@ -53,13 +54,20 @@ function isLoose(state: GameState, x: number, y: number): boolean {
   );
 }
 
-// the worm can come up anywhere, also under trees, boulders and camps, but not
-// within two tiles of water or the edge of the world
-export function isOpenSand(state: GameState, x: number, y: number): boolean {
-  for (let ty = y - 2; ty <= y + 2; ty++)
-    for (let tx = x - 2; tx <= x + 2; tx++) {
+// the worm only fits through open sand: boulders, plants, camps, water and the
+// edge of the world stop it. It needs more room to come up than to swim
+export function isOpenSand(
+  state: GameState,
+  x: number,
+  y: number,
+  room = 2,
+): boolean {
+  for (let ty = y - room; ty <= y + room; ty++)
+    for (let tx = x - room; tx <= x + room; tx++) {
       const tile = state.map[ty]?.[tx];
       if (tile === undefined || tile === OASIS) return false;
+      if (state.obstacles.has(tx + ',' + ty) && !isLoose(state, tx, ty))
+        return false;
     }
   return true;
 }
@@ -71,18 +79,125 @@ const onMap = (x: number, y: number): Point => ({
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-// moves in four directions only, and keeps going until it has to turn
-function swim(worm: Enemy, to: Point, speed: number): void {
-  const step = (d: number) => Math.max(-speed, Math.min(speed, d));
+const SWIM_ROOM = 1;
+const WAY: Record<Dir, Point> = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+const isBack = (dir: Dir, dx: number, dy: number) =>
+  WAY[dir].x * dx + WAY[dir].y * dy < 0;
+// how far out of its way it goes to get around something
+const DETOUR = 20;
+
+// the way around what blocks the worm: to the first free tile behind it, or
+// all the way to the goal when that is hidden behind it too
+function detour(
+  state: GameState,
+  worm: Enemy,
+  next: Point,
+  to: Point,
+): Point[] {
+  const free = (x: number, y: number) => isOpenSand(state, x, y, SWIM_ROOM);
+  const { tileX, tileY } = worm;
+  const dx = Math.sign(next.x - tileX),
+    dy = Math.sign(next.y - tileY);
+  let x = tileX,
+    y = tileY,
+    end = to;
+  while ((dx && x !== to.x) || (dy && y !== to.y)) {
+    x += dx;
+    y += dy;
+    // not the last free tile in front of it
+    if (free(x, y) && !free(x - dx, y - dy)) {
+      end = { x, y };
+      break;
+    }
+  }
+  // a longer search would make the game stutter; it picks another goal instead
+  if (distance({ x: tileX, y: tileY }, end) > DETOUR * 1.5) return [];
+  const near = (v: number, a: number, b: number) =>
+    v >= Math.min(a, b) - DETOUR && v <= Math.max(a, b) + DETOUR;
+  const behind = { x: tileX - WAY[worm.dir].x, y: tileY - WAY[worm.dir].y };
+  const way = (turns: boolean) =>
+    findPath(
+      tileX,
+      tileY,
+      end.x,
+      end.y,
+      (px, py) =>
+        !(turns && px === behind.x && py === behind.y) &&
+        near(px, tileX, end.x) &&
+        near(py, tileY, end.y) &&
+        free(px, py),
+    );
+  const path = way(true);
+  return path.length ? path : way(false); // out of a dead end
+}
+
+// a wide turn, for when it has to go back: a few tiles to the side first, away
+// from the player if it can, so that it comes out facing them
+function turnAside(state: GameState, worm: Enemy): Point[] {
+  const { tileX: x, tileY: y, dir } = worm;
+  const { heard } = worm.worm!;
+  const side = { x: Math.abs(WAY[dir].y), y: Math.abs(WAY[dir].x) };
+  const away =
+    heard && (x - heard.x) * side.x + (y - heard.y) * side.y < 0 ? -1 : 1;
+  for (const length of [3, 2, 1])
+    for (const sign of [away, -away]) {
+      const path = Array.from({ length }, (_, i) => ({
+        x: x + side.x * sign * (i + 1),
+        y: y + side.y * sign * (i + 1),
+      }));
+      if (path.every((p) => isOpenSand(state, p.x, p.y, SWIM_ROOM)))
+        return path;
+    }
+  return []; // a dead end: then it does go straight back
+}
+
+// moves in four directions only, keeps going until it has to turn and never
+// turns straight back. Swims around whatever is in the way; without a way
+// around it gives up its goal
+function swim(state: GameState, worm: Enemy, to: Point, speed: number): void {
+  const w = worm.worm!;
+  const free = (x: number, y: number) => isOpenSand(state, x, y, SWIM_ROOM);
   const dx = to.x - worm.tileX,
     dy = to.y - worm.tileY;
-  const sideways =
-    worm.dir === 'left' || worm.dir === 'right'
-      ? Math.abs(dx) > 1 || !dy
-      : Math.abs(dy) <= 1 && dx !== 0;
-  const x = worm.tileX + (sideways ? step(dx) : 0),
-    y = worm.tileY + (sideways ? 0 : step(dy));
-  const { trail } = worm.worm!;
+  const along = WAY[worm.dir].x !== 0;
+  const [ahead, aside] = along ? [dx, dy] : [dy, dx];
+  const back = isBack(worm.dir, along ? dx : 0, along ? 0 : dy);
+  const straight = aside === 0 || (!back && Math.abs(ahead) > 1);
+  const sideways = straight === along;
+  if (straight && back && !w.path.length) w.path = turnAside(state, worm);
+  let { tileX: x, tileY: y } = worm;
+  // something may have been built right on top of it: then it just moves on
+  const stuck = !free(x, y);
+  for (let i = 0; i < speed; i++) {
+    if (!w.path.length) {
+      const next = sideways
+        ? { x: x + Math.sign(to.x - x), y }
+        : { x, y: y + Math.sign(to.y - y) };
+      if (stuck || free(next.x, next.y)) {
+        ({ x, y } = next);
+        continue;
+      }
+      if (i) break; // first up to it
+      w.path = detour(state, worm, next, to);
+      if (!w.path.length) {
+        w.goal = null;
+        return;
+      }
+    }
+    // no corners within one move
+    const [next] = w.path;
+    if (next.x !== worm.tileX && next.y !== worm.tileY) break;
+    ({ x, y } = next);
+    w.path.shift();
+    if (!w.path.length) break;
+  }
+  if (x === worm.tileX && y === worm.tileY) return;
+  const { trail } = w;
   trail.push({ x: worm.tileX, y: worm.tileY });
   if (trail.length > TRAIL_LENGTH) trail.shift();
   startStep(worm, x, y, dirBetween(worm.tileX, worm.tileY, x, y));
@@ -256,23 +371,24 @@ const roamGoal = ({ player }: GameState): Point => {
   return onMap(player.tileX + some(), player.tileY + some());
 };
 
-// swims to a random side of the player and attacks from there, if there's no
-// water where it would come up
+// swims to a random side of the player and attacks from there, if there's open
+// sand everywhere it would come up
 function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
   const w = worm.worm!;
   const mouth = w.round % 3 === 2;
   const [min, max] = WORM_ATTACK_DISTANCE[mouth ? 'mouth' : 'charge'];
   if (!w.goal) {
-    const far = (Math.random() < 0.5 ? -1 : 1) * (min + 0.5),
-      off = Math.random() * 4 - 2;
+    const far = (Math.random() < 0.5 ? -1 : 1) * ((min + max) / 2);
+    // next to the line it will charge along, on the side it comes from
+    const off = (from: number, to: number) => to + (from < to ? -3 : 3);
     w.goal =
       Math.random() < 0.5
-        ? onMap(heard.x + far, heard.y + off)
-        : onMap(heard.x + off, heard.y + far);
+        ? onMap(heard.x + far, off(worm.tileY, heard.y))
+        : onMap(off(worm.tileX, heard.x), heard.y + far);
   }
-  swim(worm, w.goal, 2);
+  swim(state, worm, w.goal, 2);
   const at = { x: worm.tileX, y: worm.tileY };
-  if (distance(at, w.goal) > 0) return;
+  if (!w.goal || distance(at, w.goal) > 0) return;
   w.goal = null;
   const dx = heard.x - at.x,
     dy = heard.y - at.y;
@@ -280,14 +396,22 @@ function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
   const along = Math.max(Math.abs(dx), Math.abs(dy)),
     across = Math.min(Math.abs(dx), Math.abs(dy));
   if (along >= min && along <= max && across <= 3) {
+    const way = sideways
+      ? { x: Math.sign(dx), y: 0 }
+      : { x: 0, y: Math.sign(dy) };
+    if (!mouth) {
+      // first in line with the player
+      if (across > 1) {
+        w.goal = sideways ? { x: at.x, y: heard.y } : { x: heard.x, y: at.y };
+        return;
+      }
+      if (isBack(worm.dir, way.x, way.y)) return;
+    }
     w.round++; // also when there's no room: the next attack may fit
     if (mouth) {
       if (isOpenSand(state, at.x, at.y) && isOpenSand(state, heard.x, heard.y))
         return startWormAttack(state, worm, null, now);
     } else {
-      const way = sideways
-        ? { x: Math.sign(dx), y: 0 }
-        : { x: 0, y: Math.sign(dy) };
       const from = sideways ? { x: at.x, y: heard.y } : { x: heard.x, y: at.y };
       const length = Math.ceil(WORM_CHARGE.run * WORM_CHARGE.speed);
       let free = 0;
@@ -297,6 +421,7 @@ function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
       )
         free++;
       if (free > length) {
+        worm.dir = dirBetween(from.x, from.y, from.x + way.x, from.y + way.y);
         Object.assign(worm, { tileX: from.x, tileY: from.y });
         return startWormAttack(state, worm, way, now);
       }
@@ -346,5 +471,5 @@ export function updateWorm(
   }
   if (w.heard) return hunt(state, worm, w.heard, now);
   if (!w.goal || distance(ears, w.goal) === 0) w.goal = roamGoal(state);
-  swim(worm, w.goal, 1);
+  swim(state, worm, w.goal, 1);
 }

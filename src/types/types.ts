@@ -190,6 +190,7 @@ export interface WormState {
   heardAt: number;
   deafUntil: number;
   goal: Point | null;
+  path: Point[]; // its way around something, on its way to the goal
   attack: WormAttack | null;
   round: number; // attacks so far
   eaten: CarryType[]; // falls out when it dies

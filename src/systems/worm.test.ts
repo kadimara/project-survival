@@ -75,7 +75,10 @@ describe('hearing', () => {
     tick();
     expect(worm.worm!.heard).toEqual({ x: X, y: Y + 1 });
     let ticks = 0;
-    while (!worm.worm!.attack && ticks++ < WORM_FORGET_TICKS) tick();
+    while (!worm.worm!.attack && ticks++ < 100) {
+      putPlayer(X + (ticks % 2), Y + 1);
+      tick();
+    }
     expect(worm.worm!.attack).not.toBeNull();
     putPlayer(X + 30, Y); // far off
     tick(WORM_CHARGE.warn + WORM_CHARGE.run + WORM_FORGET_TICKS);
@@ -118,8 +121,34 @@ it('swims in four directions only', () => {
   }
 });
 
+it('never turns straight back, also not to attack', () => {
+  const back = { up: 'down', down: 'up', left: 'right', right: 'left' };
+  let charges = 0;
+  for (let i = 0; i < 4000; i++) {
+    const { dir, tileX, tileY } = worm;
+    const { attack } = worm.worm!;
+    state.player.hp = PLAYER_MAX_HP;
+    state.player.nextMoveAt = Infinity;
+    putPlayer(X + Math.round(9 * Math.sin(i / 11)), Y + (i % 7));
+    tick();
+    const charge = !attack && worm.worm!.attack?.charge;
+    if (charge)
+      // it may have turned a corner in the same tick
+      expect(
+        (worm.tileX - tileX) * charge.x + (worm.tileY - tileY) * charge.y,
+      ).toBeGreaterThanOrEqual(0);
+    else expect(worm.dir).not.toBe(back[dir]);
+    if (!attack && !worm.worm!.attack)
+      expect(worm.tileX === tileX || worm.tileY === tileY).toBe(true);
+    if (charge) charges++;
+    // the mouth would end the test
+    if (worm.worm!.round % 3 === 2) worm.worm!.round++;
+  }
+  expect(charges).toBeGreaterThan(5);
+});
+
 it('attacks a player who never stops walking', () => {
-  for (let i = 0; i < 40 && !worm.worm!.attack; i++) {
+  for (let i = 0; i < 140 && !worm.worm!.attack; i++) {
     putPlayer(X - i, Y);
     tick();
   }
@@ -127,23 +156,59 @@ it('attacks a player who never stops walking', () => {
 });
 
 describe('where it can come up', () => {
-  it('ignores structures, but stays away from water and the edge', () => {
-    for (const type of ['tree', 'stone', 'campfire', 'furnace'] as const)
-      state.obstacles.set(`${X + 1},${Y}`, type);
+  it('stays away from boulders, plants, camps, water and the edge', () => {
     expect(isOpenSand(state, X, Y)).toBe(true);
-    state.map[Y + 2][X] = OASIS;
+    // a stone or log on its own is no problem
+    state.obstacles.set(`${X + 2},${Y}`, 'stone');
+    state.obstacles.set(`${X},${Y + 1}`, 'wood');
+    expect(isOpenSand(state, X, Y)).toBe(true);
+    state.obstacles.set(`${X + 2},${Y + 1}`, 'stone'); // now a boulder
     expect(isOpenSand(state, X, Y)).toBe(false);
-    expect(isOpenSand(state, X, Y - 1)).toBe(true);
+    expect(isOpenSand(state, X - 1, Y)).toBe(true);
+    state.obstacles.set(`${X - 3},${Y - 2}`, 'campfire');
+    expect(isOpenSand(state, X - 1, Y)).toBe(false);
+    state.map[Y + 12][X] = OASIS;
+    expect(isOpenSand(state, X, Y + 10)).toBe(false);
     expect(isOpenSand(state, 1, 50)).toBe(false);
   });
 
-  it('never attacks a player next to water', () => {
-    state.map[Y + 2][X] = OASIS;
+  it.each(['tree', 'water'])('never attacks a player next to a %s', (what) => {
+    if (what === 'tree') state.obstacles.set(`${X},${Y + 2}`, 'tree');
+    else state.map[Y + 2][X] = OASIS;
     for (let i = 0; i < 100; i++) {
       putPlayer(X + (i % 2), Y);
       tick();
       expect(worm.worm!.attack).toBeNull();
     }
+  });
+
+  it('swims around a wall, also when its goal is right behind it', () => {
+    for (let y = Y - 6; y <= Y + 6; y++)
+      for (const x of [X, X + 1]) state.obstacles.set(`${x},${y}`, 'stone');
+    for (const goal of [X - 12, X - 2]) {
+      Object.assign(worm, { tileX: X + 8, tileY: Y });
+      worm.worm!.goal = { x: goal, y: Y };
+      for (let i = 0; i < 80 && worm.worm!.goal?.x === goal; i++) {
+        const { tileX, tileY } = worm;
+        if (tileX === goal && tileY === Y) break;
+        tick();
+        expect(isOpenSand(state, worm.tileX, worm.tileY, 1)).toBe(true);
+        expect(worm.tileX === tileX || worm.tileY === tileY).toBe(true);
+      }
+      expect(worm).toMatchObject({ tileX: goal, tileY: Y });
+    }
+  });
+
+  it('gives up a goal it cannot reach, and moves on when it is built in', () => {
+    state.obstacles.set(`${X - 5},${Y}`, 'tree');
+    const goal = { x: X - 5, y: Y };
+    worm.worm!.goal = goal;
+    tick(40);
+    expect(worm.worm!.goal).not.toEqual(goal);
+    Object.assign(worm, { tileX: X - 5, tileY: Y });
+    worm.worm!.goal = { x: X + 5, y: Y };
+    tick(3);
+    expect(worm.tileX).toBe(X - 2);
   });
 
   it('attacks from all four sides, and with its mouth', () => {
@@ -154,6 +219,9 @@ describe('where it can come up', () => {
       putPlayer(X + (i % 2), Y);
       tick();
       const { attack } = worm.worm!;
+      // after the mouth it swims off, possibly too far to hear anything
+      if (!attack && !worm.worm!.heard)
+        Object.assign(worm, { tileX: X + 8, tileY: Y });
       if (attack)
         seen.add(
           attack.charge ? `${attack.charge.x},${attack.charge.y}` : 'mouth',
