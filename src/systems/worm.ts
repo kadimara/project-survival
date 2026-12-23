@@ -355,10 +355,12 @@ function updateMouth(
   const pulling = t >= 0 && tick < attack.endsAt - WORM_MOUTH.shut;
   if (pulling) {
     swallow(state, worm, Math.min(WORM_MOUTH.reach, 2.5 + t / 2), now);
-    const d = distance({ x: player.tileX, y: player.tileY }, attack);
-    if (d <= WORM_MOUTH.reach) {
+    const at = { x: player.tileX, y: player.tileY };
+    if (distance(at, attack) <= WORM_MOUTH.reach) {
+      // whoever stands still is dragged in tick after tick
+      const still = attack.feet !== null && distance(at, attack.feet) === 0;
       // the pull takes the place of the player's own step on that tick
-      if (t > 0 && t % WORM_MOUTH.every === 0)
+      if (t > 0 && (still || t % WORM_MOUTH.every === 0))
         pullPlayer(state, attack, walkable);
       if ((t + 1) % WORM_MOUTH.every === 0)
         player.nextMoveAt = Math.max(player.nextMoveAt, tick + 2);
@@ -371,6 +373,7 @@ function updateMouth(
       }
     }
   }
+  attack.feet = { x: player.tileX, y: player.tileY };
   if (tick < attack.endsAt) return;
   w.attack = null;
   w.trail = [];

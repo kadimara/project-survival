@@ -144,7 +144,7 @@ function mouthGround(
       const turn =
         mod1(Math.atan2((py - y) / FLATTEN, px - x) / 2 / Math.PI) * 32;
       const k = Math.floor(turn);
-      const v = mod1(Math.log(r / 20 + 0.2) * 1.4 + t * 0.53 + k * 0.618);
+      const v = mod1(Math.log(r / 20 + 0.2) * 1.4 + t * 0.8 + k * 0.618);
       // faint far out and close to the mouth, strongest in between
       const between = (r - mouth) / (wide - mouth);
       const fat = 1.7 * Math.sin(Math.max(0, between) ** 0.7 * Math.PI);

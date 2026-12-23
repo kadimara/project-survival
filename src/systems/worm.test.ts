@@ -331,8 +331,10 @@ describe('mouth', () => {
     expect(isEnemyAt(state, X + 5, Y)).toBe(false);
   });
 
-  it('kills a player who stands still, and leaves the new world alone', () => {
-    tick(WORM_MOUTH.open + WORM_MOUTH.pull);
+  it('kills a player who stands still within a second, and leaves the new world alone', () => {
+    tick(WORM_MOUTH.open);
+    expect(state.enemies).toContain(worm);
+    tick(4);
     expect(state.enemies).not.toContain(worm);
     expect(state.player.hp).toBe(PLAYER_MAX_HP);
     expect(state.player.moving).toBe(false);
@@ -351,9 +353,10 @@ describe('mouth', () => {
   it('continues the path of a player it pulls back', () => {
     state.player.path = [{ x: X - 1, y: Y }];
     state.player.nextMoveAt = Infinity; // never gets to move
-    tick(WORM_MOUTH.open + 4);
-    expect(state.player.tileX).toBe(X + 1);
+    tick(WORM_MOUTH.open + 2);
+    expect(state.player.tileX).toBe(X + 2);
     expect(state.player.path).toEqual([
+      { x: X + 1, y: Y },
       { x: X, y: Y },
       { x: X - 1, y: Y },
     ]);

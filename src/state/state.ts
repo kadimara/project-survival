@@ -343,6 +343,7 @@ export function startWormAttack(
     charge,
     hit: false,
     began: now,
+    feet: null,
     caught: [],
   };
   worm.worm!.goal = null;

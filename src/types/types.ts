@@ -177,6 +177,7 @@ export interface WormAttack extends Point {
   endsAt: number; // tick
   began: number; // ms, for drawing
   // things on their way into the mouth, with times in ms, only for drawing
+  feet: Point | null; // where the last tick left the player, for the mouth
   caught: (Point & {
     type: CarryType | 'jerboa';
     from: number;

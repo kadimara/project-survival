@@ -573,7 +573,7 @@ export const WORM_MOUTH = {
   least: 8,
   shut: 2,
   reach: 8,
-  every: 3, // ticks between two pulls of one tile
+  every: 3, // ticks between two pulls of one tile, if the player keeps moving
   radius: 2,
 };
 // the worm is so thick that a weapon reaches it from further away
