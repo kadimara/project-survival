@@ -1,6 +1,7 @@
 // The sandworm boss. It roams under the sand, hears the player's footsteps
-// and hunts them: it opens its mouth in the ground and pulls everything loose
-// into it, then rests.
+// and hunts them with two attacks: a charge (half out of the sand, past the
+// player from left or right) and a mouth that opens in the ground and pulls
+// everything loose into it. Every third attack is the mouth; then it rests.
 import type {
   Enemy,
   GameState,
@@ -14,6 +15,7 @@ import {
   MAP_W,
   TICK_MS,
   WORM_ATTACK_DISTANCE,
+  WORM_CHARGE,
   WORM_FORGET_TICKS,
   WORM_HEAR_RADIUS,
   WORM_LOST_TICKS,
@@ -23,6 +25,7 @@ import {
 } from '../constants';
 import { dirBetween, startStep } from '../entities/entities';
 import {
+  chargeX,
   clearAttackTarget,
   setObstacle,
   startWormAttack,
@@ -80,11 +83,14 @@ function swim(worm: Enemy, to: Point, speed: number): void {
   startStep(worm, x, y, dirBetween(worm.tileX, worm.tileY, x, y));
 }
 
-// throws the player back out of the mouth, as far as there's room
-function throwPlayer(state: GameState, { x, y }: WormAttack): void {
+// throws the player away, as far as there's room: back out of the mouth, or
+// onward and out of the way of a charge
+function throwPlayer(state: GameState, attack: WormAttack): void {
   const { player } = state;
-  let dx = player.tileX - x,
-    dy = player.tileY - y;
+  const { charge } = attack;
+  const { x, y } = charge ? { x: player.tileX, y: player.tileY } : attack;
+  let dx = charge || player.tileX - x,
+    dy = charge ? (player.tileY < attack.y ? -1 : 1) : player.tileY - y;
   if (!dx && !dy) dy = 1;
   const d = Math.hypot(dx, dy);
   dx /= d;
@@ -112,6 +118,34 @@ function hurtPlayer(
   damagePlayer(state, hud, ENEMY_DEFS.sandworm.atkDamage, now);
   // a dead player has already been put back at the start of a new world
   if (state.enemies.includes(worm)) throwPlayer(state, attack);
+}
+
+function updateCharge(
+  state: GameState,
+  hud: HudRefs,
+  worm: Enemy,
+  now: number,
+): void {
+  const attack = worm.worm!.attack!;
+  const { player, tick } = state;
+  if (tick >= attack.endsAt) {
+    worm.worm!.attack = null;
+    return;
+  }
+  const t = tick - attack.startsAt;
+  const head = chargeX(attack, t);
+  startStep(worm, Math.round(head), attack.y, worm.dir);
+  if (
+    attack.hit ||
+    t <= WORM_CHARGE.warn ||
+    tick > attack.endsAt - WORM_CHARGE.dive
+  )
+    return;
+  const behind = (head - player.tileX) * attack.charge;
+  if (behind < -1 || behind > 4 || Math.abs(player.tileY - attack.y) > 1)
+    return;
+  attack.hit = true;
+  hurtPlayer(state, hud, worm, now);
 }
 
 // drags loose things within `reach` tiles into the mouth. They count as eaten
@@ -232,22 +266,32 @@ const roamGoal = ({ player }: GameState): Point => {
 };
 
 // swims to one side of the player and attacks from there, if there's open sand
-// around both of them
+// everywhere it would come up
 function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
   const w = worm.worm!;
   const at = { x: worm.tileX, y: worm.tileY };
   if (w.goal && distance(at, w.goal) > 0) return swim(worm, w.goal, 2);
   const dx = Math.abs(at.x - heard.x),
     dy = Math.abs(at.y - heard.y);
-  const [min, max] = WORM_ATTACK_DISTANCE;
-  if (
-    dx >= min &&
-    dx <= max &&
-    dy <= 3 &&
-    isOpenSand(state, at.x, at.y) &&
-    isOpenSand(state, heard.x, heard.y)
-  )
-    return startWormAttack(state, worm, now);
+  const mouth = w.round % 3 === 2;
+  const [min, max] = WORM_ATTACK_DISTANCE[mouth ? 'mouth' : 'charge'];
+  if (dx >= min && dx <= max && dy <= 3) {
+    w.round++; // also when there's no room: the next attack may fit
+    if (mouth) {
+      if (isOpenSand(state, at.x, at.y) && isOpenSand(state, heard.x, heard.y))
+        return startWormAttack(state, worm, 0, now);
+    } else {
+      const way = at.x < heard.x ? 1 : -1;
+      const length = Math.ceil(WORM_CHARGE.run * WORM_CHARGE.speed);
+      let free = 0;
+      while (free <= length && isOpenSand(state, at.x + way * free, heard.y))
+        free++;
+      if (free > length) {
+        worm.tileY = heard.y;
+        return startWormAttack(state, worm, way, now);
+      }
+    }
+  }
   // on to the other side when it's close, or it would turn back every time
   const side =
     distance(at, heard) > max
@@ -255,7 +299,7 @@ function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
       : Math.random() < 0.5
         ? -1
         : 1;
-  w.goal = onMap(heard.x + side * min, heard.y + Math.random() * 4 - 2);
+  w.goal = onMap(heard.x + side * (min + 0.5), heard.y + Math.random() * 4 - 2);
   swim(worm, w.goal, 2);
 }
 
@@ -291,6 +335,7 @@ export function updateWorm(
     w.heard = feet;
     w.heardAt = tick;
   }
+  if (w.attack?.charge) return updateCharge(state, hud, worm, now);
   if (w.attack) return updateMouth(state, hud, worm, now, walkable);
 
   if (w.heard && tick - w.heardAt > WORM_FORGET_TICKS) {

@@ -8,6 +8,7 @@ import {
   ENEMY_DEFS,
   PLAYER_MAX_HP,
   WORM_CALM_TICKS,
+  WORM_CHARGE,
   WORM_FORGET_TICKS,
   WORM_MOUTH,
   WORM_TREASURE,
@@ -20,6 +21,7 @@ import {
   isUnderSand,
   setObstacle,
   startWormAttack,
+  tileToHit,
   walkable,
 } from '../state/state';
 import { killEnemy } from './combat';
@@ -71,10 +73,9 @@ describe('hearing', () => {
     putPlayer(X, Y + 1);
     tick();
     expect(worm.worm!.heard).toEqual({ x: X, y: Y + 1 });
-    tick(5);
-    expect(worm.worm!.attack).not.toBeNull();
+    expect(worm.worm!.attack).toMatchObject({ charge: -1, y: Y + 1 });
     putPlayer(X + 30, Y); // far off
-    tick(WORM_MOUTH.open + WORM_MOUTH.pull + WORM_MOUTH.shut);
+    tick(WORM_FORGET_TICKS + 20);
     expect(worm.worm!.heard).toBeNull();
     expect(worm.worm!.attack).toBeNull();
   });
@@ -128,10 +129,59 @@ describe('isOpenSand', () => {
   });
 });
 
+describe.each([1, -1] as const)('charge (%i)', (charge) => {
+  const total = WORM_CHARGE.warn + WORM_CHARGE.run;
+  beforeEach(() => {
+    worm.tileX = X - charge * 8;
+    startWormAttack(state, worm, charge, 0);
+  });
+
+  it('hits a player in its way once, throws them aside and moves on', () => {
+    tick(WORM_CHARGE.warn + 3);
+    expect(state.player.hp).toBe(PLAYER_MAX_HP);
+    tick(total - WORM_CHARGE.warn - 3);
+    expect(state.player.hp).toBe(PLAYER_MAX_HP - ENEMY_DEFS.sandworm.atkDamage);
+    expect((state.player.tileX - X) * charge).toBeGreaterThan(2);
+    expect(state.player.tileY - Y).toBeGreaterThan(2);
+    expect((worm.tileX - X) * charge).toBeGreaterThan(5);
+    expect(worm.worm!.attack).toBeNull();
+  });
+
+  it('misses a player who steps aside', () => {
+    putPlayer(X, Y + 2);
+    tick(total);
+    expect(state.player.hp).toBe(PLAYER_MAX_HP);
+  });
+
+  it('can only be clicked while it is out of the sand', () => {
+    tick(WORM_CHARGE.warn);
+    expect(isUnderSand(state, worm)).toBe(true);
+    tick(4);
+    expect(enemyAtClick(state, worm.tileX - charge * 3, Y - 2)).toBe(worm);
+    expect(enemyAtClick(state, worm.tileX + charge * 4, Y)).toBeUndefined();
+    // its back can be hit too, as far as it reaches
+    const hit = (behind: number) =>
+      (worm.tileX -
+        tileToHit(worm, { x: worm.tileX - charge * behind, y: Y + 3 }).x) *
+      charge;
+    expect([-2, 0, 4, 9].map((b) => hit(b) + 0)).toEqual([0, 0, 4, 6]);
+    tick(total - WORM_CHARGE.warn - 5);
+    expect(isUnderSand(state, worm)).toBe(true);
+  });
+});
+
+it('does not charge through a boulder', () => {
+  setObstacle(state, X - 6, Y, 'tree');
+  tick();
+  putPlayer(X, Y + 1);
+  tick(3);
+  expect(worm.worm!.attack?.charge).not.toBe(-1);
+});
+
 describe('mouth', () => {
   beforeEach(() => {
     worm.tileX = X + 5;
-    startWormAttack(state, worm, 0);
+    startWormAttack(state, worm, 0, 0);
   });
 
   it('can only be clicked while it is open, and blocks nobody', () => {

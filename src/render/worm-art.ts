@@ -2,12 +2,20 @@
 // so its pictures are computed: a grid of color slots, like the sprites, that
 // is only redrawn every FRAME_MS and then painted in the current palette.
 import type { Enemy, GameState, Point, WormAttack } from '../types/types';
-import { HIT_FLASH_MS, TICK_MS, TILE, WORM_MOUTH } from '../constants';
+import {
+  HIT_FLASH_MS,
+  TICK_MS,
+  TILE,
+  WORM_CHARGE,
+  WORM_MOUTH,
+} from '../constants';
+import { chargeX } from '../state/state';
 import { mulberry32, OASIS } from '../worldgen/worldgen';
 import { lightOf, paint, palette, type Fire, type Look } from './pixel-art';
 
 const FRAME_MS = 80;
 const CRACKS = 34;
+const TALL = 60; // px that a charging worm rises above the sand
 const MOUTH = 42;
 const FLATTEN = 0.78; // circles on the ground look like ellipses
 const CHUNK = 4; // pixel size in the blocky style
@@ -74,6 +82,14 @@ function mouthSlot(turn: number, d: number, open: number): string {
   if (d < 0.95 - reach) return '0';
   if (at - k > 0.62) return d > 0.66 ? 'W' : '0';
   return d > 0.8 || k % 4 === 0 ? 'S' : 's';
+}
+
+// cracked hide, in patches
+function hideSlot(x: number, y: number, light: boolean): string {
+  const patch = Math.sin(x * 0.55 + Math.sin(y * 0.4) * 2) * Math.sin(y * 0.7);
+  if (patch > 0.86) return '0';
+  if (light && patch > 0.3) return 'S'; // sand on its back
+  return patch > (light ? -0.25 : 0.5) ? 'w' : 'W';
 }
 
 // cracks in sinking sand, where it's about to come up
@@ -195,6 +211,119 @@ function mouthGround(attack: WormAttack, t: number): Picture {
     });
   if (mouth > 3) drawPit(pic, x, y, mouth, 0.9 + 0.1 * Math.sin(t * 2.8));
   else drawCracks(pic, { x, y }, ease((t + 1) / 3) * 0.7);
+  return pic;
+}
+
+// it breaks out of the sand, rushes past with its mouth in front and its back
+// sloping down behind it, and dives: first the head, then the hump of its back
+function chargeBody(attack: WormAttack, t: number): Picture {
+  const { charge } = attack;
+  const run = t - WORM_CHARGE.warn;
+  const headX = (chargeX(attack, t) + 0.5) * TILE;
+  const ground = middle(attack).y + 4;
+  const pic = new Picture(headX - 190, ground - 90, 380, 115);
+  if (run <= 0) return pic;
+  const left = WORM_CHARGE.run - run;
+  const up = ease(run / 3 + 0.12);
+  const dive = ease(1 - (left - 1) / (WORM_CHARGE.dive - 1));
+  const high = TALL * up * (1 - ease(1 - left / 2.5));
+  const head = TALL * up * (1 - dive);
+  const long = 50 + 95 * up;
+  const slope = 1.4 - 0.9 * up; // steep at first, then a long flat back
+  const back = (s: number) => {
+    const u = s / long;
+    return u < 0 || u > 1
+      ? 0
+      : (1 - dive) * high * (1 - u) ** slope +
+          dive * high * 0.75 * Math.sin(Math.PI * u) ** 0.7;
+  };
+  const wide = 6 + 18 * (head / TALL); // the mouth, seen almost from the side
+  // dust thrown up by the head, left behind while it moves on
+  const dust = mulberry32(21);
+  for (let i = 0; i < 14; i++) {
+    const age = mod1(t * 0.3 + dust());
+    const r = (4 + 7 * dust()) * up * (0.5 + age);
+    pic.ellipse(
+      headX + charge * (wide + 6 - age * 50) + dust() * 10,
+      ground + 3 - age * (6 + dust() * 18),
+      r,
+      r * 0.8,
+      (px, py, d) =>
+        // thins out dot by dot
+        (px + py) % 2 === 0 && d < 1 - age * 0.6
+          ? d > 0.55
+            ? 'S'
+            : 's'
+          : null,
+    );
+  }
+  for (let s = 0; s <= long; s++) {
+    const h = back(s) + Math.sin(s * 0.48);
+    for (let y = 0; y < h; y++) {
+      const v = y / h;
+      // the rings of its body bend like the edge of the mouth
+      const ring = (s + wide * Math.sqrt(1 - v * v)) % 13;
+      pic.set(
+        headX - charge * s,
+        ground - y,
+        h - y < 1.5 || ring < 1.5
+          ? '0'
+          : ring < 4 && v > 0.25
+            ? 'w'
+            : hideSlot(s, y, v > 0.8),
+      );
+    }
+  }
+  if (head > 6)
+    pic.ellipse(headX, ground, wide, head + 5, (x, y, d) => {
+      if (y > ground) return null;
+      if (d > 0.95) return '0';
+      if (d > 0.82)
+        return hideSlot(x - headX, y - ground, y < ground - head / 2);
+      const turn =
+        Math.atan2((y - ground) / (head + 5), (x - headX) / wide) / 2 / Math.PI;
+      return mouthSlot(turn, d / 0.82, 0.9 + 0.1 * Math.sin(t * 2.4));
+    });
+  // sand heaped up along it
+  const rng = mulberry32(1);
+  for (let s = -wide - 10; s <= long + 8; s++) {
+    const heap = Math.min(1, back(Math.max(0, Math.min(long, s))) / 24 + 0.15);
+    const top = ground - rng() * 5 * heap;
+    for (let y = top; y <= ground + 7 * heap; y++)
+      pic.set(headX - charge * s, y, y > top + 3 + rng() * 3 ? 'S' : 's');
+  }
+  return pic;
+}
+
+// the sand that shakes along the way it will go, and the furrow behind it
+function chargeGround(attack: WormAttack, t: number): Picture {
+  const { charge } = attack;
+  const { x, y } = middle(attack);
+  const length = WORM_CHARGE.run * WORM_CHARGE.speed * TILE;
+  const pic = new Picture(
+    x - 60 - (charge < 0 ? length : 0),
+    y - 45,
+    length + 120,
+    90,
+  );
+  const gone = Math.abs(chargeX(attack, t) - attack.x) * TILE;
+  const rng = mulberry32(Math.floor(t * 3)); // jumps about
+  for (let s = gone; s < length * ease((t + 1) / WORM_CHARGE.warn); s += 3) {
+    const side = rng() * 2 - 1;
+    const px = x + charge * s,
+      py = y + side * 22;
+    for (let k = 0; k < 3; k++) pic.set(px + k, py, 'W');
+    pic.set(px + 1, py + 1, 'S');
+  }
+  const fade = 1 - ease(t - WORM_CHARGE.warn - WORM_CHARGE.run + 1);
+  for (let s = 0; s < gone; s += 5) {
+    const r = Math.min(20, 8 + s * 0.3) * fade;
+    pic.ellipse(x + charge * s, y + 4, r, r * 0.45, (_x, _y, d) =>
+      d > 0.7 ? 'S' : 's',
+    );
+  }
+  if (t < WORM_CHARGE.warn)
+    drawCracks(pic, { x, y }, ease((t + 1) / WORM_CHARGE.warn));
   return pic;
 }
 
@@ -359,7 +488,11 @@ export function drawWormGround(
     state,
     'ground',
     `${attack.began} ${frame}`,
-    () => clearBlocked(state, mouthGround(attack, t)),
+    () =>
+      clearBlocked(
+        state,
+        attack.charge ? chargeGround(attack, t) : mouthGround(attack, t),
+      ),
     camX,
     camY,
     fires,
@@ -367,7 +500,31 @@ export function drawWormGround(
   );
 }
 
-// in the dark, a red edge shows where it's going to open
+export function drawWormBody(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  worm: Enemy,
+  camX: number,
+  camY: number,
+  now: number,
+  fires: Fire[],
+): void {
+  const attack = worm.worm!.attack!;
+  const frame = frameOf(attack, now);
+  show(
+    ctx,
+    state,
+    'body',
+    `${attack.began} ${frame}`,
+    () => chargeBody(attack, (frame * FRAME_MS) / TICK_MS),
+    camX,
+    camY,
+    fires,
+    isFlashing(worm, now),
+  );
+}
+
+// in the dark, red dots show where it's going to open or charge
 export function drawWormWarning(
   ctx: CanvasRenderingContext2D,
   state: GameState,
@@ -380,9 +537,20 @@ export function drawWormWarning(
   const { display } = state.refs;
   if (!attack || !display.night) return;
   const t = (now - attack.began) / TICK_MS;
-  if (t > WORM_MOUTH.open) return;
+  if (t > (attack.charge ? WORM_CHARGE.warn + 2 : WORM_MOUTH.open)) return;
   const { x, y } = middle(attack);
   ctx.fillStyle = palette(display).e;
+  if (attack.charge) {
+    for (let s = 0; s < WORM_CHARGE.run * WORM_CHARGE.speed * TILE; s += 12)
+      for (const side of [-24, 24])
+        ctx.fillRect(
+          Math.round(x + attack.charge * s) - camX,
+          Math.round(y + side) - camY,
+          2,
+          1,
+        );
+    return;
+  }
   for (let i = 0; i < 24; i++) {
     const angle = (i / 24) * Math.PI * 2;
     ctx.fillRect(

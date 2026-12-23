@@ -28,6 +28,7 @@ import {
   getHeld,
   isSolid,
   isUnderSand,
+  tileToHit,
   occupantAt,
   regenerateWorld,
   setAttackTarget,
@@ -474,6 +475,7 @@ export function initColonyGame(): void {
       player.path = [];
     } else if (player.attackTarget && player.attackTarget.hp > 0) {
       const t = player.attackTarget;
+      const at = tileToHit(t, { x: player.tileX, y: player.tileY });
       const thickness = t.kind === 'enemy' && t.worm ? WORM_THICKNESS : 0;
       // a ranged weapon (weaponRange > 1, see WEAPON_DEFS in constants.ts)
       // can attack without closing to adjacency — inRange checks distance
@@ -484,14 +486,14 @@ export function initColonyGame(): void {
         inRange(
           player.tileX,
           player.tileY,
-          t.tileX,
-          t.tileY,
+          at.x,
+          at.y,
           weaponRange(getHeld(player, player.attackHand ?? 'left')) + thickness,
           (x, y) => isSolid(state, x, y),
         )
       ) {
         player.path = [];
-        player.dir = dirBetween(player.tileX, player.tileY, t.tileX, t.tileY);
+        player.dir = dirBetween(player.tileX, player.tileY, at.x, at.y);
         attemptPlayerAttack(state, hud, now);
       } else {
         // a new path as soon as the target has moved away from the old one's end

@@ -19,6 +19,7 @@ import type {
   Player,
   Point,
   Tree,
+  WormAttack,
   WormState,
 } from '../types/types';
 import type { Cell } from '../worldgen/worldgen';
@@ -59,6 +60,7 @@ import {
   TREE_RING_MIN,
   TREE_SPAWN_CHANCE,
   VEGETATION_PLACEMENT_SALT,
+  WORM_CHARGE,
   WORM_MOUTH,
 } from '../constants';
 import {
@@ -327,14 +329,18 @@ export function isEnemyAt(state: GameState, x: number, y: number): boolean {
 export function startWormAttack(
   state: GameState,
   worm: Enemy,
+  charge: WormAttack['charge'],
   now: number,
 ): void {
   const { open, pull, shut } = WORM_MOUTH;
+  const { warn, run } = WORM_CHARGE;
   worm.worm!.attack = {
     x: worm.tileX,
     y: worm.tileY,
     startsAt: state.tick,
-    endsAt: state.tick + open + pull + shut,
+    endsAt: state.tick + (charge ? warn + run : open + pull + shut),
+    charge,
+    hit: false,
     began: now,
     caught: [],
   };
@@ -345,6 +351,24 @@ export function startWormAttack(
   worm.py = worm.tileY * TILE;
 }
 
+// where the head of a charging worm is, in tiles, `t` ticks after it started
+export const chargeX = ({ x, charge }: WormAttack, t: number): number =>
+  x +
+  charge *
+    WORM_CHARGE.speed *
+    Math.max(0, Math.min(WORM_CHARGE.run, t - WORM_CHARGE.warn));
+
+// the tile a weapon has to reach: of a charging worm any part of its back will do
+export function tileToHit(
+  { kind, tileX: x, tileY: y, ...target }: Enemy | Tree | Cactus,
+  from: Point,
+): Point {
+  const charge =
+    kind === 'enemy' && 'worm' in target ? target.worm?.attack?.charge : 0;
+  if (!charge) return { x, y };
+  return { x: x - charge * Math.max(0, Math.min(6, (x - from.x) * charge)), y };
+}
+
 // a worm can only be seen and hit while it's out of the sand
 export const isUnderSand = (
   state: GameState,
@@ -353,6 +377,11 @@ export const isUnderSand = (
   if (!worm) return false;
   const { attack } = worm;
   if (!attack) return true;
+  if (attack.charge)
+    return (
+      state.tick <= attack.startsAt + WORM_CHARGE.warn ||
+      state.tick >= attack.endsAt - 1
+    );
   return state.tick < attack.startsAt + WORM_MOUTH.open;
 };
 
@@ -365,6 +394,11 @@ function isOnWorm(
 ): boolean {
   if (isUnderSand(state, enemy)) return false;
   const attack = enemy.worm!.attack!;
+  if (attack.charge) {
+    const behind =
+      (chargeX(attack, state.tick - attack.startsAt) - x) * attack.charge;
+    return behind >= -1.5 && behind <= 6 && y <= attack.y && y >= attack.y - 3;
+  }
   return Math.hypot(x - attack.x, y - attack.y) <= 2.6;
 }
 

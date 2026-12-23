@@ -80,6 +80,7 @@ export function makeEnemy(
             heard: null,
             heardAt: 0,
             deafUntil: WORM_CALM_TICKS,
+            round: 0,
             goal: null,
             attack: null,
             eaten: [...WORM_TREASURE],

@@ -168,8 +168,11 @@ export interface Player extends Actor {
   flashUntil: number;
 }
 
-// a sandworm's attack, see systems/worm.ts: its mouth opens at (x,y)
+// a sandworm's attack, see systems/worm.ts: its mouth opens at (x,y), or it
+// charges from there
 export interface WormAttack extends Point {
+  charge: -1 | 0 | 1; // to the left or right; 0 is the mouth
+  hit: boolean; // it hits only once
   startsAt: number; // tick
   endsAt: number; // tick
   began: number; // ms, for drawing
@@ -188,6 +191,7 @@ export interface WormState {
   deafUntil: number;
   goal: Point | null;
   attack: WormAttack | null;
+  round: number; // attacks so far
   eaten: CarryType[]; // falls out when it dies
   trail: Point[]; // the last tiles it swam under, for drawing
 }
