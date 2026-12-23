@@ -46,6 +46,18 @@ For every new biome, first answer: what does the player do here that wakes up th
 
 ## Game loop
 
+What you do again and again:
+
+**Fight → gather → return home → restore health → craft → farm** → and out again, stronger and with food.
+
+- **Fight:** danger lies where the resources are.
+- **Gather:** take what two hands can carry.
+- **Return home, restore health:** a trip costs health, and home gives it back.
+- **Craft:** turn what you brought into something that helps on the next trip.
+- **Farm:** grow the food for that trip.
+
+Over the whole game:
+
 1. **Survive:** find food, set up a camp, craft the basics. (Built)
 2. **Explore:** visit other areas for new resources and recipes.
 3. **Defend:** protect your base. (An early idea, not worked out)
