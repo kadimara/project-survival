@@ -357,7 +357,7 @@ describe('trySelectPickup', () => {
 });
 
 describe('canPutDown', () => {
-  it('builds on any free tile, but only puts other things down on the own tile or on what uses them', () => {
+  it('puts things down on any free tile, but weapons and food only on the own tile or on what uses them', () => {
     const state = createTestGameState();
     const { tileX: x, tileY: y } = state.player;
     state.obstacles.set(`${x + 2},${y}`, 'furnace');
@@ -367,8 +367,9 @@ describe('canPutDown', () => {
     const spots = (held: CarryType) =>
       [0, 1, 2, 3, 4, 5].filter((dx) => canPutDown(state, held, x + dx, y));
 
-    for (const held of ['bow', 'sword', 'ore', 'meat'] as const)
+    for (const held of ['bow', 'sword', 'meat', 'berry'] as const)
       expect(spots(held)).toEqual([0, 2, 3]);
+    expect(spots('ore')).toEqual([0, 1, 2, 3]);
     expect(spots('wood')).toEqual([0, 1, 3, 4]); // burns, or makes a campfire
     expect(spots('stone')).toEqual([0, 1, 3]);
     expect(spots('dirt')).toEqual([0, 1, 5]); // makes soil
