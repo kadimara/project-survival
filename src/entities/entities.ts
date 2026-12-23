@@ -18,7 +18,9 @@ import {
   GUARDIAN_MAX_PER_CLUSTER,
   GUARDIAN_MIN_CLUSTER_SIZE,
   GUARDIAN_PLACEMENT_SALT,
+  GUARDIAN_SMALL_INHABIT_CHANCE,
   GUARDIAN_TILES_PER_GUARDIAN,
+  MIN_STRUCTURE_SIZE,
   JERBOA_COUNT,
   SPAWN_X,
   SPAWN_Y,
@@ -105,14 +107,20 @@ export function spawnEnemies(state: GameState, structures: Cell[][]): void {
   // world-gen placement pass (see OASIS_PLACEMENT_SALT et al. in
   // constants.ts) rather than the jerboa loop's live state.rng above.
   const guardianRng = mulberry32(state.seed ^ GUARDIAN_PLACEMENT_SALT);
-  const plans = planGuardianClusters(
-    guardianRng,
-    structures,
-    GUARDIAN_MIN_CLUSTER_SIZE,
-    GUARDIAN_INHABIT_CHANCE,
-    GUARDIAN_TILES_PER_GUARDIAN,
-    GUARDIAN_MAX_PER_CLUSTER,
-  );
+  const plan = (from: Cell[][], minSize: number, chance: number) =>
+    planGuardianClusters(
+      guardianRng,
+      from,
+      minSize,
+      chance,
+      GUARDIAN_TILES_PER_GUARDIAN,
+      GUARDIAN_MAX_PER_CLUSTER,
+    );
+  const small = structures.filter((s) => s.length < MIN_STRUCTURE_SIZE);
+  const plans = [
+    ...plan(small, GUARDIAN_MIN_CLUSTER_SIZE, GUARDIAN_SMALL_INHABIT_CHANCE),
+    ...plan(structures, MIN_STRUCTURE_SIZE, GUARDIAN_INHABIT_CHANCE),
+  ];
   for (const { structure, count } of plans) {
     const candidates = shuffleGuardianCandidates(guardianRng, structure);
     let placed = 0;
@@ -127,6 +135,7 @@ export function spawnEnemies(state: GameState, structures: Cell[][]): void {
         walkable(state, x + 1, y);
       if (
         !exposed ||
+        Math.hypot(x - SPAWN_X, y - SPAWN_Y) < ENEMY_SPAWN_MIN_DIST ||
         obstacleAt(state, x, y) !== 'stone' ||
         itemAt(state, x, y)
       )

@@ -5,7 +5,7 @@
 // what's unique to spawnEnemies' own orchestration.
 import { describe, expect, it, vi } from 'vitest';
 import { createTestGameState } from '../test/fixtures';
-import { GUARDIAN_MIN_CLUSTER_SIZE } from '../constants';
+import { GUARDIAN_MIN_CLUSTER_SIZE, SPAWN_X, SPAWN_Y } from '../constants';
 import type { Cell } from '../worldgen/worldgen';
 import { spawnEnemies } from './entities';
 
@@ -86,6 +86,32 @@ describe('spawnEnemies: boulder guardians', () => {
       // a guardian spawns exactly on its own home tile
       expect(g.tileX).toBe(g.home!.x);
       expect(g.tileY).toBe(g.home!.y);
+    }
+  });
+
+  it('puts at most one guardian in a small boulder, and only in some', () => {
+    const small: Cell[][] = [];
+    for (let col = 0; col < 10; col++)
+      for (let row = 0; row < 10; row++)
+        small.push(buildBlock(10 + col * 10, 10 + row * 10, 3, 3));
+    const state = farAwayPlayerState(small);
+    spawnEnemies(state, small);
+    const homes = state.enemies.flatMap((e) => (e.home ? [e.home] : []));
+    const boulders = new Set(
+      homes.map(({ x, y }) => Math.floor(x / 10) + ',' + Math.floor(y / 10)),
+    );
+    expect(boulders.size).toBe(homes.length);
+    expect(homes.length).toBeGreaterThan(0);
+    expect(homes.length).toBeLessThan(small.length);
+  });
+
+  it('never puts a guardian close to where the player starts', () => {
+    const around = [buildBlock(SPAWN_X - 3, SPAWN_Y - 3, 7, 7)];
+    for (let seed = 1; seed <= 20; seed++) {
+      const state = farAwayPlayerState(around);
+      state.seed = seed;
+      spawnEnemies(state, around);
+      expect(state.enemies.some((e) => e.home)).toBe(false);
     }
   });
 

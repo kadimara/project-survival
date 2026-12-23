@@ -627,7 +627,7 @@ export const ENEMY_DEFS: Record<
   // flees or forages — all four jerboa-specific fields are off.
   boulderGuardian: {
     maxHp: 5,
-    atkDamage: 1,
+    atkDamage: 5, // about 3 bites in a fight without a weapon
     atkCooldownTicks: 2,
     aggroRadius: 3,
     wanderRadius: 0,
@@ -649,10 +649,14 @@ export const ENEMY_DEFS: Record<
 // guardians — see planGuardianClusters in worldgen.ts. First-pass balance
 // numbers, same spirit as ORE_SPAWN_CHANCE. ----
 export const GUARDIAN_PLACEMENT_SALT = 0x7f4a7c15; // distinct from the other placement salts
-export const GUARDIAN_MIN_CLUSTER_SIZE = MIN_STRUCTURE_SIZE; // reuse the "big enough to matter" threshold
-export const GUARDIAN_INHABIT_CHANCE = 0.6; // fraction of eligible clusters that get a guardian presence
-export const GUARDIAN_TILES_PER_GUARDIAN = 20; // cluster size per additional guardian, beyond the first
-export const GUARDIAN_MAX_PER_CLUSTER = 3;
+// exploring boulders for resources is meant to be a risk: most big ones (the
+// ones that can hold ore) are inhabited, and some small ones. The tiniest
+// never are, so there are always a few safe stones to pick up.
+export const GUARDIAN_MIN_CLUSTER_SIZE = 4;
+export const GUARDIAN_SMALL_INHABIT_CHANCE = 0.35; // below MIN_STRUCTURE_SIZE
+export const GUARDIAN_INHABIT_CHANCE = 0.75; // from MIN_STRUCTURE_SIZE up
+export const GUARDIAN_TILES_PER_GUARDIAN = 15; // cluster size per additional guardian, beyond the first
+export const GUARDIAN_MAX_PER_CLUSTER = 4;
 
 // ---- ranged weapon projectiles (see systems/combat.ts's fireProjectile/
 // updateProjectiles): a shot's hit/damage is decided at fire time, but
