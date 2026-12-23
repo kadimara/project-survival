@@ -31,7 +31,7 @@ import {
 import { spawnEnemies } from '../entities/entities';
 import { showToast, updateHud } from '../ui/hud';
 
-// enemy dies permanently (no respawn) and drops food on the ground where it fell
+// enemy dies permanently (no respawn) and drops its item, if any, where it fell
 export function killEnemy(state: GameState, hud: HudRefs, enemy: Enemy): void {
   const idx = state.enemies.indexOf(enemy);
   if (idx !== -1) state.enemies.splice(idx, 1);
@@ -41,12 +41,8 @@ export function killEnemy(state: GameState, hud: HudRefs, enemy: Enemy): void {
     'defeated!',
     '#c1633c',
   );
-  placeItemNear(
-    state,
-    enemy.tileX,
-    enemy.tileY,
-    ENEMY_DEFS[enemy.type].dropItem,
-  );
+  const { dropItem } = ENEMY_DEFS[enemy.type];
+  if (dropItem) placeItemNear(state, enemy.tileX, enemy.tileY, dropItem);
   updateHud(state, hud);
 }
 

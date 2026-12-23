@@ -580,7 +580,7 @@ export const ENEMY_DEFS: Record<
     // (see render.ts) — purely visual, no effect on movement speed/timing.
     // 0 = no hop, draws flat like every other enemy.
     hopHeight: number;
-    dropItem: ItemType;
+    dropItem: ItemType | null;
     colors: { primary: string; secondary: string };
     inset: number;
   }
@@ -638,7 +638,7 @@ export const ENEMY_DEFS: Record<
     fleeRadius: 0,
     foodSenseRadius: 0,
     hopHeight: 0,
-    dropItem: 'rawMeat',
+    dropItem: null, // made of stone
     colors: { primary: '#5f5853', secondary: '#2a1f24' },
     inset: 3,
   },

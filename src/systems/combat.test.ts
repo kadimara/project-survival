@@ -362,6 +362,14 @@ describe('killEnemy', () => {
     });
   });
 
+  it('drops nothing when a boulder guardian dies', () => {
+    const state = createTestGameState();
+    const enemy = createTestEnemy(10, 10, { type: 'boulderGuardian' });
+    state.enemies.push(enemy);
+    killEnemy(state, createTestHudRefs(), enemy);
+    expect(state.items.size).toBe(0);
+  });
+
   it('falls back to the +1,0 ring tile when the enemy tile is occupied', () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();
