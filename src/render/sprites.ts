@@ -1,5 +1,49 @@
 import type { CarryType } from '../types/types';
 
+// seen from above and crawling to the right, with its legs in two positions
+const ROACH = [
+  [
+    '................',
+    '................',
+    '...0..0..0.....0',
+    '....0..0..0...0.',
+    '....00000000.0..',
+    '..00wwwwwwww00..',
+    '.0wwSSwwww0Se0..',
+    '0wwwwwwwww0SSS0.',
+    '0WWWWWWWWW0SSS0.',
+    '.0WwwwwwwW0Se0..',
+    '..00WWWWWWWW00..',
+    '....00000000.0..',
+    '....0..0..0...0.',
+    '.....0..0..0...0',
+    '................',
+    '................',
+  ],
+  [
+    '................',
+    '................',
+    '.....0..0..0...0',
+    '....0..0..0...0.',
+    '....00000000.0..',
+    '..00wwwwwwww00..',
+    '.0wwSSwwww0Se0..',
+    '0wwwwwwwww0SSS0.',
+    '0WWWWWWWWW0SSS0.',
+    '.0WwwwwwwW0Se0..',
+    '..00WWWWWWWW00..',
+    '....00000000.0..',
+    '....0..0..0...0.',
+    '...0..0..0.....0',
+    '................',
+    '................',
+  ],
+];
+
+// a picture facing right, turned to face down
+const turn = (rows: string[]) =>
+  rows.map((_, i) => rows.map((row) => row[i]).join(''));
+
 // Sprite pictures for the pixel art style, one character per pixel: '.' is
 // transparent, anything else is a color slot in PALETTES (pixel-art.ts), so
 // the same sprite works for day and night.
@@ -229,24 +273,12 @@ export const SPRITES = {
     '........0wwwWW0.........',
     '........0000000.........',
   ],
-  jerboa: [
-    '................',
-    '.........00.00..',
-    '........0we0we0.',
-    '........0we0we0.',
-    '.........0wwww0.',
-    '........0wwww0w0',
-    '.....000wwwwwwwe',
-    '....0wwwwwwww50.',
-    '00.0wwwwwwww50..',
-    'Ww00wwwwwww550W.',
-    '.0W0wWWwwww500..',
-    '..00WWW00ww0....',
-    '....0WW0.0W0....',
-    '....00WW0.0W0...',
-    '.....0000.000...',
-    '................',
-  ],
+  cockroach: ROACH[0],
+  cockroach2: ROACH[1],
+  cockroachDown: turn(ROACH[0]),
+  cockroachDown2: turn(ROACH[1]),
+  cockroachUp: turn(ROACH[0]).reverse(),
+  cockroachUp2: turn(ROACH[1]).reverse(),
   player: [
     '.....00000......',
     '....0555550.....',

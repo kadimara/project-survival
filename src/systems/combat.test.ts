@@ -9,7 +9,7 @@ import {
 import {
   ENEMY_DEFS,
   HIT_FLASH_MS,
-  JERBOA_COUNT,
+  COCKROACH_COUNT,
   PLAYER_ATK_HP_COST,
   PLAYER_MOVE_HP_COST,
   PROJECTILE_TILES_PER_TICK,
@@ -60,7 +60,7 @@ function assertWorldWasReset(state: ReturnType<typeof createTestGameState>) {
   expect(state.furnaces.size).toBe(0);
   expect(state.campfireJobs.size).toBe(0);
   expect(state.campfires.size).toBe(0);
-  // spawnEnemies places up to JERBOA_COUNT wandering 'jerboa' enemies using
+  // spawnEnemies places up to COCKROACH_COUNT wandering 'cockroach' enemies using
   // the seeded rng, so the exact count is deterministic but not asserted
   // here to avoid coupling this test to worldgen/spawn-placement internals.
   // Separately, it also seeds 'boulderGuardian' enemies tied to whichever
@@ -68,8 +68,8 @@ function assertWorldWasReset(state: ReturnType<typeof createTestGameState>) {
   // real, seed-dependent, and deliberately not asserted here either, for
   // the same reason.
   expect(
-    state.enemies.filter((e) => e.type === 'jerboa').length,
-  ).toBeLessThanOrEqual(JERBOA_COUNT);
+    state.enemies.filter((e) => e.type === 'cockroach').length,
+  ).toBeLessThanOrEqual(COCKROACH_COUNT);
   expect(state.items.size).toBeGreaterThan(0);
   expect(state.projectiles).toEqual([]);
 }
@@ -199,22 +199,22 @@ describe('damageEnemy', () => {
     expect(enemy.flashUntil).toBe(1000 + HIT_FLASH_MS);
   });
 
-  it('wakes a sleeping guardian, but does not turn a jerboa on the player', () => {
+  it('wakes a sleeping guardian, but does not turn a cockroach on the player', () => {
     const state = createTestGameState();
     const guardian = createTestEnemy(10, 10, {
       type: 'boulderGuardian',
       home: { x: 10, y: 10 },
     });
-    const jerboa = createTestEnemy(20, 20);
-    state.enemies.push(guardian, jerboa);
+    const cockroach = createTestEnemy(20, 20);
+    state.enemies.push(guardian, cockroach);
 
     damageEnemy(state, createTestHudRefs(), guardian, 1, 1000);
-    damageEnemy(state, createTestHudRefs(), jerboa, 1, 1000);
+    damageEnemy(state, createTestHudRefs(), cockroach, 1, 1000);
 
     expect(guardian.state).toBe('chase');
     expect(guardian.target).toBe(state.player);
     expect(guardian.wakesAt).toBeGreaterThan(state.tick);
-    expect(jerboa.state).toBe('wander');
+    expect(cockroach.state).toBe('wander');
   });
 
   it('pushes a damage floating text at the enemy tile', () => {

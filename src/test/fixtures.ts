@@ -97,7 +97,7 @@ export function createTestPlayer(overrides?: Partial<Player>): Player {
   };
 }
 
-// hp/maxHp default to a generous, test-only value rather than jerboa's real
+// hp/maxHp default to a generous, test-only value rather than cockroach's real
 // (low) ENEMY_DEFS.maxHp, so combat tests that just need "a sufficiently
 // tanky enemy" (not specifically testing per-type hp) don't silently start
 // asserting on a lethal hit whenever real balance numbers change — tests
@@ -108,7 +108,7 @@ export function createTestEnemy(
   overrides?: Partial<Enemy>,
 ): Enemy {
   return {
-    ...makeEnemy('jerboa', x, y),
+    ...makeEnemy('cockroach', x, y),
     hp: 999,
     maxHp: 999,
     ...overrides,

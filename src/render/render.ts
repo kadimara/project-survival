@@ -79,6 +79,13 @@ const PLAYER_VIEW: Record<Dir, SpriteName> = {
   right: 'playerSide',
 };
 
+const COCKROACH_VIEW: Record<Dir, [SpriteName, SpriteName]> = {
+  up: ['cockroachUp', 'cockroachUp2'],
+  down: ['cockroachDown', 'cockroachDown2'],
+  left: ['cockroach', 'cockroach2'], // mirrored
+  right: ['cockroach', 'cockroach2'],
+};
+
 // alternates between a fire's two flame pictures
 const flick = (now: number, phase: number) =>
   Math.floor(now / 180 + phase) % 2 === 0;
@@ -499,17 +506,12 @@ export function render(state: GameState, now: number): void {
     return state.map[y]?.[x] === OASIS && !floorAt(state, x, y);
   };
 
-  // how high an enemy is above the ground: a small hop per step (see
-  // ENEMY_DEFS.hopHeight), or the big jump of a guardian bursting out.
+  // how high a guardian is above the ground while it jumps out of its rock.
   // Cosmetic only, no effect on its tile or timing
   const hop = (enemy: Enemy) => {
-    if (!enemy.moving) return 0;
-    const height =
-      state.tick === enemy.wakesAt
-        ? GUARDIAN_JUMP_HEIGHT
-        : ENEMY_DEFS[enemy.type].hopHeight;
+    if (!enemy.moving || state.tick !== enemy.wakesAt) return 0;
     const t = Math.min(1, (now - enemy.moveStart) / enemy.moveDur);
-    return Math.sin(t * Math.PI) * height;
+    return Math.sin(t * Math.PI) * GUARDIAN_JUMP_HEIGHT;
   };
 
   for (const enemy of state.enemies) {
@@ -531,7 +533,19 @@ export function render(state: GameState, now: number): void {
             flip: enemy.dir === 'left',
             flash: flashing,
           });
-        else if (pixelArt)
+        else if (pixelArt && enemy.type === 'cockroach') {
+          // flat on the ground, so no shadow
+          const step = enemy.moving && Math.floor(now / 60) % 2;
+          drawSprite(
+            ctx,
+            display,
+            COCKROACH_VIEW[enemy.dir][step ? 1 : 0],
+            sx,
+            drawSy,
+            lit,
+            { flip: enemy.dir === 'left', flash: flashing },
+          );
+        } else if (pixelArt)
           drawActor(
             ctx,
             display,
@@ -557,6 +571,12 @@ export function render(state: GameState, now: number): void {
           ctx.fillStyle = 'rgba(255,255,255,0.5)';
           ctx.fillRect(sx + 2, drawSy + 2, TILE - 4, TILE - 4);
         }
+        // stolen food rides on its back
+        const loot = enemy.carrying;
+        if (loot && pixelArt)
+          drawSprite(ctx, display, loot, sx, drawSy - 6, lit);
+        else if (loot)
+          drawItemIcon(ctx, TILE, sx, drawSy - 6, loot, ITEM_DEFS[loot].colors);
         if (enemy.hp < enemy.maxHp)
           drawHpBar(ctx, TILE, sx, drawSy, enemy.hp / enemy.maxHp);
       },

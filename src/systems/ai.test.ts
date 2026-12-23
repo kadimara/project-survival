@@ -49,13 +49,13 @@ describe('updateEnemy: wander anchoring', () => {
     expect(Math.abs(dest.y - home.y)).toBeLessThanOrEqual(r);
   });
 
-  it('anchors to its own current tile when `home` is null (jerboa regression)', () => {
+  it('anchors to its own current tile when `home` is null (cockroach regression)', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.999);
     const state = createTestGameState();
     const hud = createTestHudRefs();
     state.player.hp = 0;
     const guardian = createTestEnemy(50, 50, {
-      type: 'jerboa',
+      type: 'cockroach',
       home: null,
       nextWanderAt: 0,
     });
@@ -64,7 +64,7 @@ describe('updateEnemy: wander anchoring', () => {
 
     expect(guardian.path.length).toBeGreaterThan(0);
     const dest = guardian.path[guardian.path.length - 1];
-    const r = ENEMY_DEFS.jerboa.wanderRadius;
+    const r = ENEMY_DEFS.cockroach.wanderRadius;
     expect(Math.abs(dest.x - 50)).toBeLessThanOrEqual(r);
     expect(Math.abs(dest.y - 50)).toBeLessThanOrEqual(r);
   });
@@ -133,7 +133,7 @@ describe('updateEnemy: leash', () => {
 });
 
 describe('updateEnemy: per-type stats', () => {
-  it("uses the boulderGuardian's own damage/cooldown, not the jerboa's", () => {
+  it("uses the boulderGuardian's own damage/cooldown, not the cockroach's", () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();
     const guardian = createTestEnemy(5, 5, {
@@ -151,7 +151,7 @@ describe('updateEnemy: per-type stats', () => {
       hpBefore - ENEMY_DEFS.boulderGuardian.atkDamage,
     );
     expect(ENEMY_DEFS.boulderGuardian.atkDamage).not.toBe(
-      ENEMY_DEFS.jerboa.atkDamage,
+      ENEMY_DEFS.cockroach.atkDamage,
     );
     expect(guardian.nextAttackAt).toBe(
       state.tick + ENEMY_DEFS.boulderGuardian.atkCooldownTicks,
@@ -159,24 +159,24 @@ describe('updateEnemy: per-type stats', () => {
   });
 });
 
-describe('updateEnemy: jerboa flee/forage', () => {
+describe('updateEnemy: cockroach flee/forage', () => {
   it('flees instead of chasing/attacking when sighted, moving away from the player', () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();
-    const jerboa = createTestEnemy(10, 10, { type: 'jerboa' });
+    const cockroach = createTestEnemy(10, 10, { type: 'cockroach' });
     state.player.tileX = 12;
     state.player.tileY = 10; // within aggroRadius (5)
     const distBefore = Math.hypot(
-      jerboa.tileX - state.player.tileX,
-      jerboa.tileY - state.player.tileY,
+      cockroach.tileX - state.player.tileX,
+      cockroach.tileY - state.player.tileY,
     );
 
-    updateEnemy(state, hud, jerboa, 1000, alwaysWalkable);
+    updateEnemy(state, hud, cockroach, 1000, alwaysWalkable);
 
-    expect(jerboa.state).toBe('flee');
+    expect(cockroach.state).toBe('flee');
     const distAfter = Math.hypot(
-      jerboa.tileX - state.player.tileX,
-      jerboa.tileY - state.player.tileY,
+      cockroach.tileX - state.player.tileX,
+      cockroach.tileY - state.player.tileY,
     );
     expect(distAfter).toBeGreaterThan(distBefore);
   });
@@ -184,7 +184,7 @@ describe('updateEnemy: jerboa flee/forage', () => {
   it('picks up food on its own tile and starts fleeing, even when the player is unsighted', () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();
-    const jerboa = createTestEnemy(10, 10, { type: 'jerboa' });
+    const cockroach = createTestEnemy(10, 10, { type: 'cockroach' });
     state.items.set('10,10', { x: 10, y: 10, type: 'meat' });
     // 6 tiles away: outside aggroRadius (5), so not sighted, but inside
     // fleeRadius (7), so the flee this triggers doesn't immediately resolve
@@ -192,18 +192,18 @@ describe('updateEnemy: jerboa flee/forage', () => {
     state.player.tileX = 16;
     state.player.tileY = 10;
 
-    updateEnemy(state, hud, jerboa, 1000, alwaysWalkable);
+    updateEnemy(state, hud, cockroach, 1000, alwaysWalkable);
 
     expect(state.items.has('10,10')).toBe(false);
-    expect(jerboa.carrying).toBe('meat');
-    expect(jerboa.state).toBe('flee');
+    expect(cockroach.carrying).toBe('meat');
+    expect(cockroach.state).toBe('flee');
   });
 
   it('eats stolen food once fled far enough, healing and clearing carrying', () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();
-    const jerboa = createTestEnemy(0, 0, {
-      type: 'jerboa',
+    const cockroach = createTestEnemy(0, 0, {
+      type: 'cockroach',
       state: 'flee',
       carrying: 'meat',
       hp: 1,
@@ -211,11 +211,13 @@ describe('updateEnemy: jerboa flee/forage', () => {
     state.player.tileX = 20; // well past fleeRadius (7)
     state.player.tileY = 0;
 
-    updateEnemy(state, hud, jerboa, 1000, alwaysWalkable);
+    updateEnemy(state, hud, cockroach, 1000, alwaysWalkable);
 
-    expect(jerboa.hp).toBe(Math.min(jerboa.maxHp, 1 + FOOD_HEAL_AMOUNTS.meat!));
-    expect(jerboa.carrying).toBeNull();
-    expect(jerboa.state).toBe('wander');
+    expect(cockroach.hp).toBe(
+      Math.min(cockroach.maxHp, 1 + FOOD_HEAL_AMOUNTS.meat!),
+    );
+    expect(cockroach.carrying).toBeNull();
+    expect(cockroach.state).toBe('wander');
     const text = state.floatingTexts.at(-1);
     expect(text?.text).toBe('+' + FOOD_HEAL_AMOUNTS.meat);
     expect(text?.color).toBe('#7fd47f');
@@ -224,7 +226,7 @@ describe('updateEnemy: jerboa flee/forage', () => {
   it('walks up to a berry on its solid bush, takes it, and restarts the bush', () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();
-    const jerboa = createTestEnemy(100, 100, { nextWanderAt: 0 });
+    const cockroach = createTestEnemy(100, 100, { nextWanderAt: 0 });
     state.obstacles.set('105,100', 'berryBush');
     state.berryBushes.set('105,100', { x: 105, y: 100, readyAt: 0 });
     state.items.set('105,100', { x: 105, y: 100, type: 'berry' });
@@ -234,10 +236,10 @@ describe('updateEnemy: jerboa flee/forage', () => {
 
     for (let i = 1; i <= 5; i++) {
       state.tick++;
-      updateEnemy(state, hud, jerboa, i * 250, isWalkable);
+      updateEnemy(state, hud, cockroach, i * 250, isWalkable);
     }
 
-    expect(jerboa.carrying).toBe('berry');
+    expect(cockroach.carrying).toBe('berry');
     expect(state.items.size).toBe(0);
     expect(state.obstacles.get('105,100')).toBe('berryBush');
     expect(state.berryBushes.get('105,100')!.readyAt).toBe(
@@ -247,13 +249,13 @@ describe('updateEnemy: jerboa flee/forage', () => {
 
   it('leaves food alone for a minute after stealing some', () => {
     const state = createTestGameState();
-    const jerboa = createTestEnemy(100, 100, { nextWanderAt: Infinity });
+    const cockroach = createTestEnemy(100, 100, { nextWanderAt: Infinity });
     const berryUnderIt = () =>
       state.items.set('100,100', { x: 100, y: 100, type: 'berry' });
     state.player.tileX = 105; // near enough that it doesn't eat right away
     state.player.tileY = 100;
     const steals = () => {
-      Object.assign(jerboa, {
+      Object.assign(cockroach, {
         tileX: 100,
         tileY: 100,
         carrying: null,
@@ -261,8 +263,8 @@ describe('updateEnemy: jerboa flee/forage', () => {
         state: 'wander',
       });
       berryUnderIt();
-      updateEnemy(state, createTestHudRefs(), jerboa, 1000, alwaysWalkable);
-      return jerboa.carrying !== null;
+      updateEnemy(state, createTestHudRefs(), cockroach, 1000, alwaysWalkable);
+      return cockroach.carrying !== null;
     };
 
     expect(steals()).toBe(true);
@@ -275,28 +277,28 @@ describe('updateEnemy: jerboa flee/forage', () => {
 
   it('leaves loose food one tile away alone until it stands on it', () => {
     const state = createTestGameState();
-    const jerboa = createTestEnemy(100, 100, { nextWanderAt: Infinity });
+    const cockroach = createTestEnemy(100, 100, { nextWanderAt: Infinity });
     state.items.set('101,100', { x: 101, y: 100, type: 'meat' });
 
-    updateEnemy(state, createTestHudRefs(), jerboa, 1000, alwaysWalkable);
+    updateEnemy(state, createTestHudRefs(), cockroach, 1000, alwaysWalkable);
 
-    expect(jerboa.carrying).toBeNull();
+    expect(cockroach.carrying).toBeNull();
     expect(state.items.size).toBe(1);
   });
 
   it('keeps wandering when the sensed food is walled in', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.99);
     const state = createTestGameState();
-    const jerboa = createTestEnemy(100, 100, { nextWanderAt: 0 });
+    const cockroach = createTestEnemy(100, 100, { nextWanderAt: 0 });
     state.items.set('106,100', { x: 106, y: 100, type: 'meat' });
     for (const key of ['105,100', '107,100', '106,99', '106,101'])
       state.obstacles.set(key, 'stone');
 
-    updateEnemy(state, createTestHudRefs(), jerboa, 1000, (x, y) =>
+    updateEnemy(state, createTestHudRefs(), cockroach, 1000, (x, y) =>
       walkable(state, x, y),
     );
 
-    expect(jerboa.moving).toBe(true);
+    expect(cockroach.moving).toBe(true);
     expect(state.items.size).toBe(1);
   });
 

@@ -77,7 +77,13 @@ describe('loadGame', () => {
       heldRight: 'soil',
     });
     expect(loaded.enemies).toMatchObject([
-      { type: 'jerboa', tileX: 8, hp: 2, carrying: 'berry', nextStealAt: 99 },
+      {
+        type: 'cockroach',
+        tileX: 8,
+        hp: 2,
+        carrying: 'berry',
+        nextStealAt: 99,
+      },
       { type: 'boulderGuardian', tileX: 9, home: { x: 9, y: 8 } },
     ]);
   });
@@ -93,6 +99,16 @@ describe('loadGame', () => {
     delete old.water;
     store.set(SAVE_KEY, JSON.stringify(old));
     expect(loadGame(createTestRefs())!.map).toEqual(state.map);
+  });
+
+  it('turns the jerboas of an older save into cockroaches', () => {
+    const state = createTestGameState();
+    state.enemies = [createTestEnemy(8, 8)];
+    saveGame(state);
+    const old = store.get(SAVE_KEY)!.replace('"cockroach"', '"jerboa"');
+    expect(old).toContain('"jerboa"');
+    store.set(SAVE_KEY, old);
+    expect(loadGame(createTestRefs())!.enemies[0].type).toBe('cockroach');
   });
 
   it('puts a player saved mid-step squarely on their tile', () => {

@@ -269,7 +269,7 @@ export function itemAt(
 
 // removes the loose item at (x,y). Taking a berry off its still-standing
 // berryBush restarts the bush's grow timer, so the same bush keeps producing
-// as long as it's kept picked — by the player or by a jerboa.
+// as long as it's kept picked — by the player or by a cockroach.
 export function takeItem(state: GameState, x: number, y: number): void {
   const key = x + ',' + y;
   state.items.delete(key);

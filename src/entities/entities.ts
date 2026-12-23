@@ -21,7 +21,7 @@ import {
   GUARDIAN_SMALL_INHABIT_CHANCE,
   GUARDIAN_TILES_PER_GUARDIAN,
   MIN_STRUCTURE_SIZE,
-  JERBOA_COUNT,
+  COCKROACH_COUNT,
   SPAWN_X,
   SPAWN_Y,
   TICK_MS,
@@ -89,7 +89,7 @@ export function makeEnemy(
 // doesn't have to re-run a second full-map flood fill.
 export function spawnEnemies(state: GameState, structures: Cell[][]): void {
   state.enemies.length = 0;
-  for (let i = 0; i < JERBOA_COUNT; i++) {
+  for (let i = 0; i < COCKROACH_COUNT; i++) {
     let spot: Point | null = null;
     for (let tries = 0; tries < 30; tries++) {
       const s = randomOpenTile(state);
@@ -99,13 +99,13 @@ export function spawnEnemies(state: GameState, structures: Cell[][]): void {
         break;
       }
     }
-    if (spot) state.enemies.push(makeEnemy('jerboa', spot.x, spot.y));
+    if (spot) state.enemies.push(makeEnemy('cockroach', spot.x, spot.y));
   }
 
   // boulder guardians: a salted RNG stream, independent of both the terrain
   // noise's own seed usage and gameplay's state.rng, matching every other
   // world-gen placement pass (see OASIS_PLACEMENT_SALT et al. in
-  // constants.ts) rather than the jerboa loop's live state.rng above.
+  // constants.ts) rather than the cockroach loop's live state.rng above.
   const guardianRng = mulberry32(state.seed ^ GUARDIAN_PLACEMENT_SALT);
   const plan = (from: Cell[][], minSize: number, chance: number) =>
     planGuardianClusters(
