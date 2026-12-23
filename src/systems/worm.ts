@@ -28,6 +28,7 @@ import {
   WORM_REST_TICKS,
   WORM_ROAM_RADIUS,
   WORM_ROAM_SINK_CHANCE,
+  WORM_SEARCH_TICKS,
 } from '../constants';
 import { dirBetween, startStep } from '../entities/entities';
 import {
@@ -504,6 +505,7 @@ export function updateWorm(
     if (!w.heard) {
       showToast(hud, 'The sand rumbles... something heard you');
       w.goal = null;
+      w.attacked = false;
     }
     // keep heading for the same side of the player
     if (w.heard && w.goal)
@@ -520,7 +522,8 @@ export function updateWorm(
   }
   if (w.attack) return updateMouth(state, hud, worm, now, walkable);
 
-  if (w.heard && tick - w.heardAt > WORM_FORGET_TICKS) {
+  const patience = w.attacked ? WORM_FORGET_TICKS : WORM_SEARCH_TICKS;
+  if (w.heard && tick - w.heardAt > patience) {
     w.deafUntil = tick + WORM_LOST_TICKS;
     if (w.sankAt !== null) comeUp(w);
     w.heard = null;

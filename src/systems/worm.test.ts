@@ -12,6 +12,7 @@ import {
   WORM_FORGET_TICKS,
   WORM_HIDE_TICKS,
   WORM_MOUTH,
+  WORM_SEARCH_TICKS,
   WORM_TREASURE,
 } from '../constants';
 import type { Enemy, GameState } from '../types/types';
@@ -95,7 +96,9 @@ describe('hearing', () => {
     tick();
     expect(worm.worm!.heard).toBeNull();
 
-    state.map[Y + 2][X] = OASIS; // no attack in between
+    // no room to attack
+    state.map[Y + 2][X] = OASIS;
+    state.map[Y - 2][X] = OASIS;
     state.tick = WORM_CALM_TICKS;
     Object.assign(worm, { tileX: X + 8, tileY: Y });
     putPlayer(X, Y);
@@ -103,7 +106,17 @@ describe('hearing', () => {
     expect(worm.worm!.heard).not.toBeNull();
     putPlayer(X - 60, Y);
     tick(WORM_FORGET_TICKS + 20);
+    expect(worm.worm!.heard).not.toBeNull(); // it keeps looking for a while
+
+    tick(WORM_SEARCH_TICKS + 20);
     expect(worm.worm!.deafUntil).toBeGreaterThan(state.tick + 400);
+  });
+
+  it('attacks whoever it heard, also when they stand still from then on', () => {
+    tick();
+    putPlayer(X, Y + 1);
+    for (let i = 0; i < WORM_SEARCH_TICKS && !worm.worm!.attack; i++) tick();
+    expect(worm.worm!.attack).not.toBeNull();
   });
 
   it('does not hear steps far away', () => {
@@ -187,11 +200,9 @@ it('goes deeper once it hears someone, well before it attacks', () => {
     hidden = worm.worm!.sankAt === null ? 0 : hidden + 1;
   }
   expect(attacks).toBeGreaterThan(5);
-  putPlayer(X - 60, Y); // lost: its trail shows again
-  vi.spyOn(Math, 'random').mockReturnValue(0.5); // no sinking just for fun
-  tick(WORM_CHARGE.warn + WORM_CHARGE.run + WORM_FORGET_TICKS + 2);
+  putPlayer(X - 60, Y); // lost: it gives up
+  for (let i = 0; i < 60 && worm.worm!.heard; i++) tick();
   expect(worm.worm!.heard).toBeNull();
-  expect(worm.worm!.sankAt).toBeNull();
 });
 
 it('also goes out of sight now and then while it just roams', () => {

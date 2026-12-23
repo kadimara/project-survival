@@ -556,7 +556,10 @@ export const WORM_SPAWN_DISTANCE = 80; // from the player's start
 export const WORM_ROAM_RADIUS = 100; // around the player
 export const WORM_HEAR_RADIUS = 14;
 export const WORM_HUNT_RADIUS = 22; // hears further once it's after someone
-export const WORM_FORGET_TICKS = 12; // without hearing a footstep
+// without hearing a footstep it gives up after SEARCH ticks, or after FORGET ticks
+// once it has attacked: standing still is no way out of the first attack
+export const WORM_SEARCH_TICKS = 160;
+export const WORM_FORGET_TICKS = 12;
 export const WORM_CALM_TICKS = 1200; // deaf for the first 5 minutes of a world
 export const WORM_REST_TICKS = 24; // after an attack
 // once it hears someone it goes deeper: its trail is gone after SINK ticks, and

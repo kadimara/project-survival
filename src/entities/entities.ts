@@ -79,6 +79,7 @@ export function makeEnemy(
             feet: null,
             heard: null,
             heardAt: 0,
+            attacked: false,
             deafUntil: WORM_CALM_TICKS,
             round: 0,
             goal: null,

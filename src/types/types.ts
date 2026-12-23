@@ -189,6 +189,7 @@ export interface WormState {
   feet: Point | null; // where the player was last tick
   heard: Point | null; // the last footstep it heard
   heardAt: number;
+  attacked: boolean; // since it began this hunt
   deafUntil: number;
   goal: Point | null;
   path: Point[]; // its way around something, on its way to the goal
