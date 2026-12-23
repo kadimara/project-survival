@@ -34,12 +34,11 @@ The ship that drops off exiles crashes with you on board. Or you find the wreck 
 
 ## Pillars
 
-Every new idea should fit these four.
+Every new idea should fit these three.
 
-1. **Every biome has a danger.** Its own one, that you wake up by what you do there. There is always a sign you can learn to read. In the dunes a worm hears your footsteps; at the boulders a "rock" wakes up when you come close. (Both built)
-2. **Everything useful has a risk.** You have to explore for resources, and that is never completely safe.
-3. **Two hands, no backpack.** What you own lies in the world. Every trip is a choice: a weapon, food or loot?
-4. **Nothing is locked.** See the main rule below.
+1. **Every biome has a danger.** Its own one, that you wake up by what you do there. There is always a sign you can learn to read, and what you need lies where the danger is. In the dunes a worm hears your footsteps; at the boulders a "rock" wakes up when you come close. (Both built)
+2. **Everything happens in the world.** Two hands, no backpack, no menus. What you own lies on the ground, and you craft by putting things together. Every trip is a choice: a weapon, food or loot?
+3. **Nothing is locked.** Go anywhere and fight anything from the first minute. See the main rule below.
 
 For every new biome, first answer: what does the player do here that wakes up the danger?
 
