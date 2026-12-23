@@ -22,7 +22,7 @@ import {
   WORLD_TILE,
 } from '../constants';
 import { getClampedCamX, getClampedCamY } from './camera';
-import { floorAt, getHeld, obstacleAt } from '../state/state';
+import { enemyAtClick, floorAt, getHeld, obstacleAt } from '../state/state';
 import {
   COLORS,
   drawBowIcon,
@@ -649,8 +649,22 @@ export function render(state: GameState, now: number): void {
     drawDarkness(state, camX, camY);
 
   const hovered: Point | null = state.hoveredTile;
+  const aimedAt = hovered && enemyAtClick(state, hovered.x, hovered.y);
+  // red: the enemy a click would attack, and the one being attacked
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = pixelArt ? slots['e'] : '#e05c5c';
+  for (const enemy of state.enemies) {
+    if (enemy !== aimedAt && enemy !== state.player.attackTarget) continue;
+    ctx.strokeRect(
+      snap(ctx, enemy.px) - camX + 0.5,
+      snap(ctx, enemy.py) - camY + 0.5,
+      TILE - 1,
+      TILE - 1,
+    );
+  }
   if (
     hovered &&
+    !aimedAt &&
     hovered.x >= 0 &&
     hovered.y >= 0 &&
     hovered.x < MAP_W &&
@@ -664,7 +678,6 @@ export function render(state: GameState, now: number): void {
       : hoveredType
         ? OBSTACLE_DEFS[hoveredType].colors.primary
         : '#ffffff';
-    ctx.lineWidth = 1;
     ctx.strokeRect(hx + 0.5, hy + 0.5, TILE - 1, TILE - 1);
   }
 
