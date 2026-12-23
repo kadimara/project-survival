@@ -26,7 +26,6 @@ import {
   WORM_LOST_TICKS,
   WORM_MOUTH,
   WORM_REST_TICKS,
-  WORM_ROAM_RADIUS,
   WORM_ROAM_SINK_CHANCE,
   WORM_SEARCH_TICKS,
 } from '../constants';
@@ -382,13 +381,12 @@ function updateMouth(
   w.trail = [];
   w.heard = null;
   w.deafUntil = Math.max(w.deafUntil, tick + WORM_REST_TICKS);
-  w.goal = roamGoal(state);
+  w.goal = roamGoal();
 }
 
-const roamGoal = ({ player }: GameState): Point => {
-  const some = () => (Math.random() * 2 - 1) * WORM_ROAM_RADIUS;
-  return onMap(player.tileX + some(), player.tileY + some());
-};
+// anywhere on the map
+const roamGoal = (): Point =>
+  onMap(Math.random() * MAP_W, Math.random() * MAP_H);
 
 // swims to a random side of the player and attacks from there, if there's open
 // sand everywhere it would come up
@@ -500,7 +498,9 @@ export function updateWorm(
     stepped &&
     tick >= w.deafUntil &&
     state.map[feet.y]?.[feet.x] !== OASIS &&
-    distance(ears, feet) <= (w.heard ? WORM_HUNT_RADIUS : WORM_HEAR_RADIUS)
+    distance(ears, feet) <= (w.heard ? WORM_HUNT_RADIUS : WORM_HEAR_RADIUS) &&
+    // one at a time: two of them at once leave no way out
+    !state.enemies.some((other) => other !== worm && other.worm?.heard)
   ) {
     if (!w.heard) {
       showToast(hud, 'The sand rumbles... something heard you');
@@ -535,6 +535,6 @@ export function updateWorm(
     if (w.sankAt === null) w.sankAt = now;
     else if (now - w.sankAt >= WORM_HIDE_TICKS * TICK_MS) comeUp(w);
   }
-  if (!w.goal || distance(ears, w.goal) === 0) w.goal = roamGoal(state);
+  if (!w.goal || distance(ears, w.goal) === 0) w.goal = roamGoal();
   swim(state, worm, w.goal, 1);
 }

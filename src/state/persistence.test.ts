@@ -12,7 +12,13 @@ import {
   createTestGameState,
   createTestRefs,
 } from '../test/fixtures';
-import { FLOOR_DEFS, ITEM_DEFS, OBSTACLE_DEFS, TILE } from '../constants';
+import {
+  FLOOR_DEFS,
+  ITEM_DEFS,
+  OBSTACLE_DEFS,
+  TILE,
+  WORM_COUNT,
+} from '../constants';
 import type { FloorType, ItemType, ObstacleType } from '../types/types';
 import { OASIS } from '../worldgen/worldgen';
 import { paintOasis } from './state';
@@ -96,7 +102,7 @@ describe('loadGame', () => {
     expect(loadGame(createTestRefs())!.map).toEqual(state.map);
   });
 
-  it('keeps what a sandworm ate, and adds a worm only to saves from before it', () => {
+  it('keeps what a sandworm ate, and adds worms only to saves from before there were several', () => {
     const state = createTestGameState();
     const worm = makeEnemy('sandworm', 40, 40);
     worm.worm!.eaten.push('sword');
@@ -110,12 +116,12 @@ describe('loadGame', () => {
     saveGame(state);
     expect(loadGame(createTestRefs())!.enemies).toEqual([]);
 
-    const { hasWorm, ...old } = JSON.parse(store.get(SAVE_KEY)!);
-    expect(hasWorm).toBe(true);
+    const { hasWorms, ...old } = JSON.parse(store.get(SAVE_KEY)!);
+    expect(hasWorms).toBe(true);
     store.set(SAVE_KEY, JSON.stringify(old));
-    expect(loadGame(createTestRefs())!.enemies).toMatchObject([
-      { type: 'sandworm' },
-    ]);
+    expect(loadGame(createTestRefs())!.enemies).toMatchObject(
+      Array(WORM_COUNT).fill({ type: 'sandworm' }),
+    );
   });
 
   it('turns the cockroaches of an older save into jerboas', () => {

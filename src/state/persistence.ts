@@ -35,7 +35,14 @@ import type {
   Smelter,
   Tree,
 } from '../types/types';
-import { MAP_H, MAP_W, PLAYER_MAX_HP, TICK_MS, TILE } from '../constants';
+import {
+  MAP_H,
+  MAP_W,
+  PLAYER_MAX_HP,
+  TICK_MS,
+  TILE,
+  WORM_COUNT,
+} from '../constants';
 import { buildMap, mulberry32, OASIS } from '../worldgen/worldgen';
 import { buildGroundAtlas, buildWorldMapAtlas } from '../render/ground-atlas';
 import { makeEnemy, makeSandworm } from '../entities/entities';
@@ -322,7 +329,7 @@ interface SaveData {
   // loadGame defaults to no jobs in progress
   campfireJobs?: [string, CampfireJob][];
   enemies: SavedEnemy[];
-  hasWorm?: true; // absent on saves from before the sandworm existed
+  hasWorms?: true; // absent on saves from before there were several sandworms
   player: SavedPlayer;
   zoomIndex: number;
 }
@@ -351,7 +358,7 @@ export function saveGame(state: GameState): void {
       nextStealAt: e.nextStealAt,
       eaten: e.worm?.eaten,
     })),
-    hasWorm: true,
+    hasWorms: true,
     player: {
       tileX: state.player.tileX,
       tileY: state.player.tileY,
@@ -447,8 +454,12 @@ function decodeSave(refs: GameRefs, data: SaveData): GameState {
     if (e.worm && se.eaten) e.worm.eaten = se.eaten;
     return e;
   });
-  // saves from before the sandworm existed get one too; a beaten one stays away
-  if (!data.hasWorm)
+  // older saves had one sandworm or none; from then on beaten ones stay away
+  for (
+    let worms = enemies.filter((e) => e.worm).length;
+    !data.hasWorms && worms < WORM_COUNT;
+    worms++
+  )
     enemies.push(makeSandworm(sp.tileX, sp.tileY, Math.random));
   const state: GameState = {
     refs,

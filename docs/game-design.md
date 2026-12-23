@@ -49,11 +49,11 @@ So never add a door, key or item that you must have to go further.
 
 We start with the smallest set: three areas, all hot and dry, so they fit next to each other.
 
-| Area           | What makes it different                      | Enemies and boss                                                                                                                                              |
-| -------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Dunes**      | The start area in the middle, with the oasis | A sandworm roams here and hunts you by your footsteps, so standing still keeps you unheard, but doesn't save you once it has heard you (built: one per world) |
-| **Rocky land** | Stone and caves                              | **Brood mother**, in a cave. Keeps spawning small crawlers until you smash her egg sacs                                                                       |
-| **Sandstorm**  | You only see a couple of tiles around you    | **Sand boss**, the final boss, in the calm and clear eye of the storm                                                                                         |
+| Area           | What makes it different                      | Enemies and boss                                                                                                                                                                         |
+| -------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Dunes**      | The start area in the middle, with the oasis | A sandworm roams here and hunts you by your footsteps, so standing still keeps you unheard, but doesn't save you once it has heard you (built: four per world, which roam the whole map) |
+| **Rocky land** | Stone and caves                              | **Brood mother**, in a cave. Keeps spawning small crawlers until you smash her egg sacs                                                                                                  |
+| **Sandstorm**  | You only see a couple of tiles around you    | **Sand boss**, the final boss, in the calm and clear eye of the storm                                                                                                                    |
 
 ## World shape
 

@@ -558,8 +558,8 @@ export const GUARDIAN_WAKE_TICKS = 2;
 export const GUARDIAN_JUMP_TILES = 3;
 export const GUARDIAN_JUMP_HEIGHT = 20; // px
 // ---- the sandworm (systems/worm.ts); times in ticks, distances in tiles ----
-export const WORM_SPAWN_DISTANCE = 80; // from the player's start
-export const WORM_ROAM_RADIUS = 100; // around the player
+export const WORM_COUNT = 4; // spread over the map, which they roam freely
+export const WORM_SPAWN_DISTANCE = 80; // at least this far from the player
 export const WORM_HEAR_RADIUS = 14;
 export const WORM_HUNT_RADIUS = 22; // hears further once it's after someone
 // without hearing a footstep it gives up after SEARCH ticks, or after FORGET ticks

@@ -468,13 +468,13 @@ export function render(state: GameState, now: number): void {
       );
   }
 
-  const worm = state.enemies.find((e) => e.worm);
-  if (worm) {
+  for (const worm of state.enemies) {
+    if (!worm.worm) continue;
     drawWormGround(ctx, state, worm, camX, camY, now, lit);
-    for (const { type, x, y, from, until } of worm.worm!.attack?.caught ?? []) {
+    for (const { type, x, y, from, until } of worm.worm.attack?.caught ?? []) {
       const t = (now - from) / (until - from);
       if (t >= 1) continue;
-      const { x: toX, y: toY } = worm.worm!.attack!;
+      const { x: toX, y: toY } = worm.worm.attack!;
       const at = (a: number, b: number) => (a + (b - a) * t * t) * TILE;
       const sx = at(x, toX) - camX,
         sy = at(y, toY) - camY;
@@ -742,7 +742,8 @@ export function render(state: GameState, now: number): void {
   if (display.night && (display.lighting || !pixelArt))
     drawDarkness(state, camX, camY);
 
-  if (worm) {
+  for (const worm of state.enemies) {
+    if (!worm.worm) continue;
     drawWormWarning(ctx, state, worm, camX, camY, now);
     if (worm.hp < worm.maxHp && !isUnderSand(state, worm))
       drawHpBar(

@@ -486,7 +486,8 @@ interface Kept {
   picture: Picture;
   canvases: Map<string, HTMLCanvasElement>;
 }
-const kept: Record<string, Kept> = {};
+// each worm's last ground and body picture
+const keptOf = new WeakMap<Enemy, Record<string, Kept>>();
 
 function toCanvas(
   { w, h, slots }: Picture,
@@ -522,6 +523,7 @@ function toCanvas(
 function show(
   ctx: CanvasRenderingContext2D,
   state: GameState,
+  worm: Enemy,
   name: string,
   key: string,
   draw: () => Picture,
@@ -530,6 +532,8 @@ function show(
   fires: Fire[],
   flash = false,
 ): void {
+  const kept = keptOf.get(worm) ?? {};
+  keptOf.set(worm, kept);
   if (kept[name]?.key !== key)
     kept[name] = { key, picture: draw(), canvases: new Map() };
   const { picture, canvases } = kept[name];
@@ -598,6 +602,7 @@ export function drawWormGround(
       show(
         ctx,
         state,
+        worm,
         'ground',
         `ridge ${pixelArt} ${Math.floor(now / FRAME_MS)}`,
         () => clearBlocked(state, ridge(worm, now / TICK_MS, pixelArt, high)),
@@ -613,6 +618,7 @@ export function drawWormGround(
   show(
     ctx,
     state,
+    worm,
     'ground',
     `${attack.began} ${pixelArt} ${frame}`,
     () =>
@@ -643,6 +649,7 @@ export function drawWormBody(
   show(
     ctx,
     state,
+    worm,
     'body',
     `${attack.began} ${frame}`,
     () => chargeBody(attack, (frame * FRAME_MS) / TICK_MS),

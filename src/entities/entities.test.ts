@@ -5,8 +5,14 @@
 // what's unique to spawnEnemies' own orchestration.
 import { describe, expect, it, vi } from 'vitest';
 import { createTestGameState } from '../test/fixtures';
-import { GUARDIAN_MIN_CLUSTER_SIZE, SPAWN_X, SPAWN_Y } from '../constants';
-import type { Cell } from '../worldgen/worldgen';
+import {
+  GUARDIAN_MIN_CLUSTER_SIZE,
+  SPAWN_X,
+  SPAWN_Y,
+  WORM_COUNT,
+  WORM_SPAWN_DISTANCE,
+} from '../constants';
+import { mulberry32, type Cell } from '../worldgen/worldgen';
 import { spawnEnemies } from './entities';
 
 vi.mock('../render/ground-atlas', () => ({
@@ -136,4 +142,20 @@ describe('spawnEnemies: boulder guardians', () => {
 
     expect(summarize(a)).toEqual(summarize(b));
   });
+});
+
+it('spawns the sandworms on the map, far away from the start', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const state = createTestGameState();
+    state.rng = mulberry32(seed);
+    spawnEnemies(state, []);
+    const worms = state.enemies.filter((e) => e.worm);
+    expect(worms).toHaveLength(WORM_COUNT);
+    for (const { tileX, tileY } of worms) {
+      expect(state.map[tileY]?.[tileX]).toBeDefined();
+      expect(
+        Math.hypot(tileX - SPAWN_X, tileY - SPAWN_Y),
+      ).toBeGreaterThanOrEqual(WORM_SPAWN_DISTANCE);
+    }
+  }
 });

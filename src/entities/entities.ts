@@ -20,6 +20,8 @@ import {
   GUARDIAN_PLACEMENT_SALT,
   GUARDIAN_SMALL_INHABIT_CHANCE,
   GUARDIAN_TILES_PER_GUARDIAN,
+  MAP_H,
+  MAP_W,
   MIN_STRUCTURE_SIZE,
   JERBOA_COUNT,
   SPAWN_X,
@@ -27,6 +29,7 @@ import {
   TICK_MS,
   TILE,
   WORM_CALM_TICKS,
+  WORM_COUNT,
   WORM_SPAWN_DISTANCE,
   WORM_TREASURE,
 } from '../constants';
@@ -103,14 +106,16 @@ export function makeEnemy(
   };
 }
 
-// a sandworm somewhere far away from (x,y)
+// a sandworm anywhere on the map, but far away from (x,y)
 export function makeSandworm(x: number, y: number, rng: () => number): Enemy {
-  const angle = rng() * Math.PI * 2;
-  return makeEnemy(
-    'sandworm',
-    Math.round(x + Math.cos(angle) * WORM_SPAWN_DISTANCE),
-    Math.round(y + Math.sin(angle) * WORM_SPAWN_DISTANCE),
-  );
+  let wx = 0,
+    wy = 0;
+  for (let tries = 0; tries < 30; tries++) {
+    wx = Math.floor(rng() * MAP_W);
+    wy = Math.floor(rng() * MAP_H);
+    if (Math.hypot(wx - x, wy - y) >= WORM_SPAWN_DISTANCE) break;
+  }
+  return makeEnemy('sandworm', wx, wy);
 }
 
 // `structures` is buildWorldLayers' already-computed list of connected
@@ -131,7 +136,8 @@ export function spawnEnemies(state: GameState, structures: Cell[][]): void {
     }
     if (spot) state.enemies.push(makeEnemy('jerboa', spot.x, spot.y));
   }
-  state.enemies.push(makeSandworm(SPAWN_X, SPAWN_Y, state.rng));
+  for (let i = 0; i < WORM_COUNT; i++)
+    state.enemies.push(makeSandworm(SPAWN_X, SPAWN_Y, state.rng));
 
   // boulder guardians: a salted RNG stream, independent of both the terrain
   // noise's own seed usage and gameplay's state.rng, matching every other

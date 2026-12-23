@@ -119,6 +119,20 @@ describe('hearing', () => {
     expect(worm.worm!.attack).not.toBeNull();
   });
 
+  it('leaves the hunt to another worm that heard the player first', () => {
+    const other = makeEnemy('sandworm', X - 8, Y);
+    other.worm!.heard = { x: X, y: Y };
+    state.enemies.push(other);
+    tick();
+    putPlayer(X + 1, Y);
+    tick();
+    expect(worm.worm!.heard).toBeNull();
+    other.worm!.heard = null;
+    putPlayer(X + 2, Y);
+    tick();
+    expect(worm.worm!.heard).not.toBeNull();
+  });
+
   it('does not hear steps far away', () => {
     tick();
     putPlayer(X - 30, Y);
