@@ -11,11 +11,19 @@ import {
 } from '../constants';
 import { chargeAt } from '../state/state';
 import { mulberry32, OASIS } from '../worldgen/worldgen';
-import { lightOf, paint, palette, type Fire, type Look } from './pixel-art';
+import {
+  bayer,
+  glows,
+  lightOf,
+  paint,
+  palette,
+  sandSlot,
+  type Fire,
+  type Look,
+} from './pixel-art';
 
 const FRAME_MS = 80;
 const CRACKS = 34;
-const TALL = 60; // px that a charging worm rises above the sand
 const MOUTH = 42;
 const FLATTEN = 0.78; // circles on the ground look like ellipses
 const CHUNK = 4; // pixel size in the blocky style
@@ -82,14 +90,6 @@ function mouthSlot(turn: number, d: number, open: number): string {
   if (d < 0.95 - reach) return '0';
   if (at - k > 0.62) return d > 0.66 ? 'W' : '0';
   return d > 0.8 || k % 4 === 0 ? 'S' : 's';
-}
-
-// cracked hide, in patches
-function hideSlot(x: number, y: number, light: boolean): string {
-  const patch = Math.sin(x * 0.55 + Math.sin(y * 0.4) * 2) * Math.sin(y * 0.7);
-  if (patch > 0.86) return '0';
-  if (light && patch > 0.3) return 'S'; // sand on its back
-  return patch > (light ? -0.25 : 0.5) ? 'w' : 'W';
 }
 
 // cracks in sinking sand, where it's about to come up
@@ -214,171 +214,215 @@ function mouthGround(attack: WormAttack, t: number): Picture {
   return pic;
 }
 
-// it breaks out of the sand, rushes past with its mouth in front and its back
-// sloping down behind it, and dives: first the head, then the hump of its back
+// the same mouth, but smaller, so with fewer and bigger teeth
+function jawSlot(turn: number, d: number, x: number, y: number): string {
+  const at = mod1(turn) * 24,
+    k = Math.floor(at);
+  const along = (1 - d) / (TEETH[k] * 1.15); // 1 at the tip
+  if (d < 0.95 && Math.abs(at - k - 0.5) < 0.46 * (1 - along) ** 0.6)
+    return at - k < 0.6 ? 's' : 'S';
+  return ramp('0W', d * 1.5 - 0.6, x, y); // the throat
+}
+
+// from dark to light, dithered in between
+function ramp(slots: string, light: number, x: number, y: number): string {
+  const level = Math.max(0, Math.min(0.999, light)) * (slots.length - 1);
+  const i = Math.floor(level);
+  return slots[level - i > 0.15 + bayer(x, y) * 0.7 ? i + 1 : i];
+}
+
+const GIRTH = 31; // px from the middle of its body to its skin
+const LONG = 180; // px of it that sticks out of the sand
+const SLANT = 0.5; // how far 1px of height moves up the screen: mostly from above
+const RING = 17; // px between the rings of its body
+const SUN = { x: -0.5, y: -0.5, z: 0.7 };
+
+// it breaks out of the sand, rushes past with its mouth in front, tilted up,
+// and its back sloping down behind it, and dives: first the head, then the
+// hump of its back. A round body in 3D, so it's right from every side
 function chargeBody(attack: WormAttack, t: number): Picture {
   const charge = attack.charge!;
   const run = t - WORM_CHARGE.warn;
-  const at = middle(chargeAt(attack, t));
-  const headX = at.x,
-    ground = at.y + 4;
-  const pic = charge.x
-    ? new Picture(headX - 190, ground - 90, 380, 115)
-    : new Picture(headX - 80, ground - 215, 160, 370);
+  const head = middle(chargeAt(attack, t));
+  const pic = new Picture(
+    head.x - 85 - Math.max(0, charge.x) * LONG,
+    head.y - 100 - Math.max(0, charge.y) * LONG,
+    170 + Math.abs(charge.x) * LONG,
+    170 + Math.abs(charge.y) * LONG,
+  );
   if (run <= 0) return pic;
   const left = WORM_CHARGE.run - run;
-  const up = ease(run / 3 + 0.12);
+  const up = ease(run / 3 + 0.12) * (1 - ease(1 - left / 2.5));
   const dive = ease(1 - (left - 1) / (WORM_CHARGE.dive - 1));
-  const high = TALL * up * (1 - ease(1 - left / 2.5));
-  const head = TALL * up * (1 - dive);
-  const long = 50 + 95 * up;
-  const slope = 1.4 - 0.9 * up; // steep at first, then a long flat back
-  // how high its back is, `s` px behind the head
-  const back = (s: number) => {
-    const u = s / long;
-    return u < 0 || u > 1
-      ? 0
-      : (1 - dive) * high * (1 - u) ** slope +
-          dive * high * 0.75 * Math.sin(Math.PI * u) ** 0.7;
+  // how high the middle of its body is, `s` px behind the head
+  const height = (s: number) =>
+    up *
+      ((1 - dive) * ((GIRTH + 5) * (1 - s / LONG) + 20 * Math.exp(-s / 24)) +
+        dive * (GIRTH + 8) * Math.sin((Math.PI * s) / LONG)) -
+    GIRTH;
+  const girth = (s: number) =>
+    GIRTH *
+    (1 + 0.14 * Math.exp(-s / 9)) * // the lips stand out
+    (1 - (0.25 * s) / LONG);
+
+  const depths = new Float32Array(pic.w * pic.h).fill(-Infinity);
+  // forward and sideways as seen from the head, z up from the sand
+  const plot = (
+    forward: number,
+    side: number,
+    z: number,
+    slotAt: (x: number, y: number) => string,
+  ) => {
+    if (z < 0) return;
+    const x = head.x + charge.x * forward - charge.y * side,
+      ground = head.y + charge.y * forward + charge.x * side;
+    const y = Math.floor(ground - z * SLANT),
+      px = Math.floor(x);
+    if (px < pic.left || px >= pic.left + pic.w) return;
+    const at = (y - pic.top) * pic.w + px - pic.left;
+    const depth = ground * SLANT + z;
+    if (!(depth > depths[at])) return;
+    depths[at] = depth;
+    pic.set(px, y, slotAt(px, y));
   };
-  // the mouth is seen almost from the side, or right from the front
-  const wide = charge.x ? 6 + 18 * (head / TALL) : halfWidth(head) + 3;
-  // dust thrown up by the head, left behind while it moves on
-  const dust = mulberry32(21);
-  for (let i = 0; i < 14; i++) {
-    const age = mod1(t * 0.3 + dust());
-    const r = (4 + 7 * dust()) * up * (0.5 + age);
-    const beside = charge.x ? 0 : (i % 2 ? 1 : -1) * (wide + 4);
-    pic.ellipse(
-      headX + beside + charge.x * (wide + 6 - age * 50) + dust() * 10,
-      ground + 3 - charge.y * age * 50 - age * (6 + dust() * 18),
-      r,
-      r * 0.8,
-      (px, py, d) =>
-        // thins out dot by dot
-        (px + py) % 2 === 0 && d < 1 - age * 0.6
-          ? d > 0.55
-            ? 'S'
-            : 's'
-          : null,
-    );
+  const lit = (forward: number, side: number, z: number) =>
+    (charge.x * forward - charge.y * side) * SUN.x +
+    (charge.y * forward + charge.x * side) * SUN.y +
+    z * SUN.z;
+
+  drawDust(pic, head, 32 * up, t * 2);
+
+  for (let s = 0; s < LONG; s += 0.8) {
+    const z = height(s),
+      r = girth(s);
+    if (z < -r) continue;
+    const steep = Math.atan(height(s) - height(s + 1));
+    const cos = Math.cos(steep),
+      sin = Math.sin(steep);
+    const ring = s % RING;
+    for (let a = -0.7; a < Math.PI + 0.7; a += 0.027) {
+      const side = Math.cos(a),
+        top = Math.sin(a);
+      plot(-s - r * top * sin, r * side, z + r * top * cos, (x, y) => {
+        const grain = Math.sin(s * 0.8 + a * 9) * Math.sin(a * 14 - s * 0.2);
+        const light =
+          0.4 +
+          0.42 * lit(-top * sin, side, top * cos) +
+          0.09 * grain -
+          (ring < 2 ? 0.45 : ring < 5.5 ? -0.12 : 0);
+        return ramp('0WwSs', light, x, y);
+      });
+    }
+    if (s > 0) continue;
+    // the mouth, across the end of its body
+    for (let d = 0; d < 1; d += 0.02)
+      for (let a = 0; a < Math.PI * 2; a += 0.02 / (d + 0.05)) {
+        const side = Math.cos(a) * d,
+          top = Math.sin(a) * d;
+        plot(-r * top * sin, r * side, z + r * top * cos + 0.5, (x, y) =>
+          d > 0.86
+            ? ramp('0WwS', 0.62 + 0.4 * lit(-top * sin, side, top * cos), x, y)
+            : jawSlot(a / 2 / Math.PI, d / 0.86, x, y),
+        );
+      }
   }
-  const shape = { headX, ground, long, back };
-  if (charge.x) drawBackFromSide(pic, shape, charge.x, wide);
-  else drawBackFromEnd(pic, shape, charge.y);
-  // on its way up the screen only the back of its head shows
-  if (head > 6 && charge.y >= 0)
-    pic.ellipse(headX, ground, wide, head + 5, (x, y, d) => {
-      if (y > ground) return null;
-      if (d > 0.95) return '0';
-      if (d > 0.82)
-        return hideSlot(x - headX, y - ground, y < ground - head / 2);
-      const turn =
-        Math.atan2((y - ground) / (head + 5), (x - headX) / wide) / 2 / Math.PI;
-      return mouthSlot(turn, d / 0.82, 0.9 + 0.1 * Math.sin(t * 2.4));
-    });
-  // sand heaped up along the side that faces us
-  const rng = mulberry32(1);
-  const heapAt = (x: number, h: number) => {
-    const heap = Math.min(1, h / 24 + 0.15);
-    const top = ground - rng() * 5 * heap;
-    for (let y = top; y <= ground + 7 * heap; y++)
-      pic.set(x, y, y > top + 3 + rng() * 3 ? 'S' : 's');
+
+  // sand heaped up around it: (forward,side) is where its skin meets the sand
+  const heap = (
+    forward: number,
+    side: number,
+    out: { forward: number; side: number },
+    size: number,
+  ) => {
+    const at = forward * 0.31 + side * 0.17 + t * 2;
+    const wide = size * (1 + 0.25 * Math.sin(at) + 0.2 * Math.sin(at * 2.7));
+    for (let k = -3; k < wide; k += 0.9) {
+      const down = -Math.cos(Math.PI * ((k + 3) / (wide + 3)));
+      const z = (wide / 2.4) * Math.sin(Math.PI * ((k + 3) / (wide + 3)));
+      const light = 0.42 + 0.5 * lit(out.forward * down, out.side * down, 0.2);
+      plot(forward + out.forward * k, side + out.side * k, z, (x, y) =>
+        k > wide * 0.75 && bayer(x, y) > 0.5
+          ? sandSlot(x, y)
+          : ramp('wSs5', light, x, y),
+      );
+    }
   };
-  if (charge.x)
-    for (let s = -wide - 10; s <= long + 8; s++)
-      heapAt(headX - charge.x * s, back(Math.max(0, Math.min(long, s))));
-  else if (charge.y > 0 && head > 6)
-    for (let x = -wide - 8; x <= wide + 8; x++)
-      heapAt(headX + x, head * (1 - (x / (wide + 9)) ** 2));
+  const contact = (s: number) =>
+    Math.sqrt(Math.max(0, girth(s) ** 2 - height(s) ** 2));
+  for (let s = 0; s < LONG; s += 0.8)
+    for (const way of [-1, 1])
+      if (height(s) > -girth(s))
+        heap(-s, way * contact(s), { forward: 0, side: way }, contact(s) * 0.3);
+  if (height(0) > -girth(0))
+    for (let a = 0; a < Math.PI; a += 0.025) {
+      const out = { forward: Math.sin(a), side: Math.cos(a) };
+      const w = contact(0);
+      heap(out.forward * w * 0.3, out.side * w, out, w * 0.3);
+    }
   return pic;
 }
 
-const halfWidth = (h: number) => 36 * Math.sqrt(Math.max(0, h) / TALL);
-const RING = 13; // px between the rings of its body
-interface Shape {
-  headX: number;
-  ground: number;
-  long: number;
-  back: (s: number) => number;
-}
-
-function drawBackFromSide(
+// the sand itself bulges over something that moves right under it: a hump at
+// each spot, `high` 1 at most. The ripples run over it, with light on the side
+// of the sun and shadow on the other
+function bulge(
   pic: Picture,
-  { headX, ground, long, back }: Shape,
-  way: number,
-  wide: number,
+  spots: (Point & { r: number; high: number })[],
+  ripples: boolean,
 ): void {
-  for (let s = 0; s <= long; s++) {
-    const h = back(s) + Math.sin(s * 0.48);
-    for (let y = 0; y < h; y++) {
-      const v = y / h;
-      // the rings of its body bend like the edge of the mouth
-      const ring = (s + wide * Math.sqrt(1 - v * v)) % RING;
-      pic.set(
-        headX - way * s,
-        ground - y,
-        h - y < 1.5 || ring < 1.5
-          ? '0'
-          : ring < 4 && v > 0.25
-            ? 'w'
-            : hideSlot(s, y, v > 0.8),
-      );
+  const { left, top, w, h } = pic;
+  const heights = new Float32Array(w * h);
+  for (const { x, y, r, high } of spots)
+    for (let py = Math.ceil(y - r * 0.8); py <= y + r * 0.8; py++)
+      for (let px = Math.ceil(x - r); px <= x + r; px++) {
+        const d = Math.hypot((px - x) / r, (py - y) / (r * 0.8));
+        const at = (py - top) * w + px - left;
+        if (d < 1)
+          heights[at] = Math.max(heights[at], Math.sqrt(1 - d * d) * high);
+      }
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const at = y * w + x;
+      if (!heights[at]) continue;
+      const slope =
+        heights[at - w] -
+        heights[at + w] +
+        (heights[at - 1] - heights[at + 1]) / 2;
+      const px = left + x,
+        py = top + y,
+        dots = bayer(px, py);
+      if (slope > 0.4 && dots < slope * 2 - 0.8) pic.set(px, py, 'w');
+      else if (slope > 0.04 && dots < slope * 3.4 - 0.1) pic.set(px, py, 'S');
+      else if (!ripples) pic.set(px, py, 's');
+      else if (slope < -0.1 && dots < -slope * 1.9 - 0.2) pic.set(px, py, '5');
+      else pic.set(px, py, sandSlot(px, py + Math.floor(heights[at] * 13)));
     }
-  }
 }
 
-// seen from the front (way 1, coming down the screen) or from behind: slices
-// of its round body, the nearest first, each only where it sticks out above
-// the ones before it
-function drawBackFromEnd(
-  pic: Picture,
-  { headX, ground, long, back }: Shape,
-  way: number,
-): void {
-  const slices = Array.from({ length: Math.floor(long) + 1 }, (_, i) => {
-    const s = way > 0 ? i : Math.floor(long) - i;
-    const lip = way < 0 && s < 6 && back(s) > 6 ? 5 : 0; // the edge of its mouth
-    const h = back(s) + Math.sin(s * 0.48) + lip;
-    return { s, h, w: halfWidth(h) + lip / 2, y: ground - way * s * FLATTEN };
-  }).filter(({ h }) => h > 1);
-  // sand pushed aside
-  for (const { w, y } of slices)
-    for (const side of [-1, 1])
-      for (let k = -3; k < 6; k++)
-        pic.set(headX + side * (w + k), y + 2, k > 3 ? 'S' : 's');
-  for (let dx = -45; dx <= 45; dx++) {
-    let covered = Infinity;
-    for (const { s, h, w, y } of slices) {
-      if (Math.abs(dx) >= w) continue;
-      const top = y - h * Math.sqrt(1 - (dx / w) ** 2);
-      const ring = s % RING;
-      for (let py = Math.min(y, covered); py > top; py--)
-        pic.set(
-          headX + dx,
-          py,
-          ring < 1.5 || w - Math.abs(dx) < 1.5
-            ? '0'
-            : ring < 3.5 && Math.abs(dx) < w * 0.8
-              ? 'w'
-              : hideSlot(dx, s, false),
-        );
-      covered = Math.min(covered, top);
-    }
-    for (const y of [0, 1]) pic.set(headX + dx, covered + y, '0');
+// little puffs of sand around its head, thinning out dot by dot
+function drawDust(pic: Picture, { x, y }: Point, r: number, t: number): void {
+  const rng = mulberry32(21);
+  for (let i = 0; i < 16; i++) {
+    const age = mod1(t * 0.35 + rng());
+    const angle = rng() * Math.PI * 2;
+    const far = r * (0.9 + age * 0.5);
+    const size = 2 + 3 * rng() + 2 * age;
+    pic.ellipse(
+      x + far * Math.cos(angle),
+      y + 2 + far * 0.8 * Math.sin(angle),
+      size,
+      size * 0.7,
+      (px, py, d) => (bayer(px, py) < 0.6 - age * 0.5 - d * 0.25 ? 'S' : null),
+    );
   }
-}
-
-// sand pushed up by the worm right under it
-function drawBump(pic: Picture, { x, y }: Point, r: number): void {
-  pic.ellipse(x, y + 2, r + 3, r * 0.7 + 3, () => 'S');
-  pic.ellipse(x, y - r * 0.35, r, r * 0.7, (_x, py, d) =>
-    d > 0.86 && py > y - r * 0.35 ? 'S' : 's',
-  );
 }
 
 // the bump where it's about to come up, and the furrow it leaves
-function chargeGround(attack: WormAttack, t: number): Picture {
+function chargeGround(
+  attack: WormAttack,
+  t: number,
+  ripples: boolean,
+): Picture {
   const charge = attack.charge!;
   const from = middle(attack),
     to = middle(chargeAt(attack, t));
@@ -390,22 +434,22 @@ function chargeGround(attack: WormAttack, t: number): Picture {
     Math.abs(from.y - to.y) + 80,
   );
   const fade = 1 - ease(t - WORM_CHARGE.warn - WORM_CHARGE.run + 1);
-  for (let s = 0; s < gone; s += 5) {
-    const r = Math.min(charge.x ? 20 : 30, 8 + s * 0.3) * fade;
-    pic.ellipse(
-      from.x + charge.x * s,
-      from.y + charge.y * s + 4,
-      r,
-      r * 0.45,
-      (_x, _y, d) => (d > 0.7 ? 'S' : 's'),
-    );
+  const furrow = Array.from({ length: Math.ceil(gone / 6) }, (_, i) => ({
+    x: from.x + charge.x * i * 6,
+    y: from.y + charge.y * i * 6,
+    r: Math.min(24, 10 + i * 2) + Math.sin(i * 0.9) * 1.3,
+    high: 0.6 * fade,
+  }));
+  bulge(pic, furrow, ripples);
+  if (t < WORM_CHARGE.warn) {
+    bulge(pic, [{ ...from, r: 22, high: 1 }], ripples);
+    drawDust(pic, from, 22, t * 2);
   }
-  if (t < WORM_CHARGE.warn) drawBump(pic, from, 22);
   return pic;
 }
 
-// a ridge of sand that moves over the worm while it swims
-function ridge(worm: Enemy): Picture {
+// the bulge that moves over the worm while it swims
+function ridge(worm: Enemy, t: number, ripples: boolean): Picture {
   const px = worm.px / TILE,
     py = worm.py / TILE;
   const path = [...worm.worm!.trail, { x: px, y: py }].map(middle);
@@ -420,15 +464,23 @@ function ridge(worm: Enemy): Picture {
     Math.ceil(Math.max(...ys) - top + 30),
   );
   const dots = path.slice(1).flatMap((p, i) =>
-    Array.from({ length: 12 }, (_, k) => ({
-      x: path[i].x + ((p.x - path[i].x) * (k + 1)) / 12,
-      y: path[i].y + ((p.y - path[i].y) * (k + 1)) / 12,
+    Array.from({ length: 6 }, (_, k) => ({
+      x: path[i].x + ((p.x - path[i].x) * (k + 1)) / 6,
+      y: path[i].y + ((p.y - path[i].y) * (k + 1)) / 6,
     })),
   );
-  dots.forEach((p, i) => {
-    const r = 22 * (0.35 + (0.65 * (i + 1)) / dots.length);
-    drawBump(pic, p, r);
-  });
+  bulge(
+    pic,
+    dots.map((p, i) => {
+      const k = (i + 1) / dots.length; // 1 at the head
+      // lumpy; the lumps stay where they are while it swims on
+      const lump = Math.sin(p.x * 0.31 + p.y * 0.23) * 1.3;
+      const r = 20 * (0.55 + 0.45 * k) + lump;
+      return { ...p, r, high: Math.min(1, r / 20, k * 2.2) };
+    }),
+    ripples,
+  );
+  drawDust(pic, dots[dots.length - 1], 20, t);
   return pic;
 }
 
@@ -456,30 +508,29 @@ const kept: Record<string, Kept> = {};
 function toCanvas(
   { w, h, slots }: Picture,
   look: Look,
-  flash: boolean,
+  skin: string, // the slots that light up when it's hit
+  glowAt: ((x: number, y: number) => boolean) | null,
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
   const image = ctx.createImageData(w, h);
-  const colors = Object.fromEntries(
-    Object.entries(palette(look)).map(([slot, hex]) => [
-      slot,
-      [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)),
-    ]),
-  );
+  const pixels = new Uint32Array(image.data.buffer); // one number per pixel: ABGR
+  const hexes = palette(look);
+  const colors: Record<string, number> = { '.': 0 };
+  for (const slot in hexes) {
+    const hex = hexes[skin.includes(slot) ? '5' : slot];
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    colors[slot] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+  }
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const slot = look.pixelArt
         ? slots[y * w + x]
         : slots[(y - (y % CHUNK)) * w + x - (x % CHUNK)];
-      if (slot === '.') continue;
-      const skin = slot === 'w' || slot === 'W';
-      image.data.set(
-        [...colors[flash && skin ? '5' : slot], 255],
-        (y * w + x) * 4,
-      );
+      const sand = slot === 's' || slot === 'S' || slot === '5';
+      pixels[y * w + x] = colors[sand && glowAt?.(x, y) ? 'f' : slot];
     }
   ctx.putImageData(image, 0, 0);
   return canvas;
@@ -500,13 +551,26 @@ function show(
     kept[name] = { key, picture: draw(), canvases: new Map() };
   const { picture, canvases } = kept[name];
   const { display } = state.refs;
+  const skin = !flash ? '' : name === 'body' ? 'WwSs' : 'Ww';
   paint(
     ctx,
     // the blocky style has no night colors, only darkness on top
     display.pixelArt ? display : { ...display, night: false },
     (look) => {
       const id = `${lightOf(look)} ${look.pixelArt} ${flash}`;
-      if (!canvases.has(id)) canvases.set(id, toCanvas(picture, look, flash));
+      if (!canvases.has(id)) {
+        // the ground around a fire glows, so what's drawn on it does too
+        const glowing =
+          name === 'ground' && lightOf(look) === 'night' && display.lighting;
+        const left = picture.left - camX,
+          top = picture.top - camY;
+        const glowAt = (x: number, y: number) =>
+          glows(fires, left + x, top + y);
+        canvases.set(
+          id,
+          toCanvas(picture, look, skin, glowing ? glowAt : null),
+        );
+      }
       return canvases.get(id)!;
     },
     picture.left - camX,
@@ -533,6 +597,7 @@ export function drawWormGround(
   fires: Fire[],
 ): void {
   const { attack } = worm.worm!;
+  const { pixelArt } = state.refs.display; // the blocky sand has no ripples
   const far = TILE * 12;
   if (
     worm.px - camX < -far ||
@@ -547,8 +612,8 @@ export function drawWormGround(
         ctx,
         state,
         'ground',
-        `ridge ${Math.floor(now / FRAME_MS)}`,
-        () => clearBlocked(state, ridge(worm)),
+        `ridge ${pixelArt} ${Math.floor(now / FRAME_MS)}`,
+        () => clearBlocked(state, ridge(worm, now / TICK_MS, pixelArt)),
         camX,
         camY,
         fires,
@@ -561,11 +626,13 @@ export function drawWormGround(
     ctx,
     state,
     'ground',
-    `${attack.began} ${frame}`,
+    `${attack.began} ${pixelArt} ${frame}`,
     () =>
       clearBlocked(
         state,
-        attack.charge ? chargeGround(attack, t) : mouthGround(attack, t),
+        attack.charge
+          ? chargeGround(attack, t, pixelArt)
+          : mouthGround(attack, t),
       ),
     camX,
     camY,

@@ -193,6 +193,14 @@ export const onLitSand = (fires: Fire[], x: number, y: number) =>
     ),
   );
 
+// whether the sand at pixel (x,y) glows red at night
+export const glows = (fires: Fire[], x: number, y: number) =>
+  fires.some(({ type, x: fx, y: fy }) => {
+    const px = Math.round(x - fx) + FIRE_REACH * TILE,
+      py = Math.round(y - fy) + FIRE_REACH * TILE;
+    return fireLight(FIRE_RADIUS[type], px, py) * 2 > bayer(px, py);
+  });
+
 let litCanvas: HTMLCanvasElement | null = null;
 
 // draws a picture and, at night, its firelit colors on top of it wherever
@@ -394,7 +402,7 @@ function sandLevel(px: number, py: number): number {
   return noise(px, py) > 0.987 ? 2.2 : 2.75;
 }
 
-const sandSlot = (px: number, py: number) =>
+export const sandSlot = (px: number, py: number) =>
   shade(sandLevel(px, py), px, py) > 2 ? 's' : 'S';
 
 // sand in its day color around the fire at tile (x,y), see LIT
