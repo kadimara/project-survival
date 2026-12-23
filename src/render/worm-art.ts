@@ -159,10 +159,10 @@ function mouthGround(
 const tone = (slots: string, light: number): string =>
   slots[Math.floor(Math.max(0, Math.min(0.999, light)) * slots.length)];
 
-const GIRTH = 31; // px from the middle of its body to its skin
-const LONG = 180; // px of it that sticks out of the sand
+const GIRTH = 22; // px from the middle of its body to its skin: as wide as its trail
+const LONG = 135; // px of it that sticks out of the sand
 const SLANT = 0.5; // how far 1px of height moves up the screen: mostly from above
-const RING = 22; // px between the rings of its body
+const RING = 17; // px between the rings of its body
 
 // it breaks out of the sand, rushes past with its mouth in front, tilted up,
 // and its back sloping down behind it, and dives: first the head, then the
@@ -184,12 +184,12 @@ function chargeBody(attack: WormAttack, t: number): Picture {
   // how high the middle of its body is, `s` px behind the head
   const height = (s: number) =>
     up *
-      ((1 - dive) * ((GIRTH + 5) * (1 - s / LONG) + 20 * Math.exp(-s / 24)) +
-        dive * (GIRTH + 8) * Math.sin((Math.PI * s) / LONG)) -
+      ((1 - dive) * ((GIRTH + 4) * (1 - s / LONG) + 14 * Math.exp(-s / 17)) +
+        dive * (GIRTH + 6) * Math.sin((Math.PI * s) / LONG)) -
     GIRTH;
   const girth = (s: number) =>
     GIRTH *
-    (1 + 0.14 * (1 - dive) * Math.exp(-s / 9)) * // the lips stand out
+    (1 + 0.14 * (1 - dive) * Math.exp(-s / 7)) * // the lips stand out
     (1 - (0.25 * s) / LONG);
 
   const depths = new Float32Array(pic.w * pic.h).fill(-Infinity);
@@ -228,10 +228,10 @@ function chargeBody(attack: WormAttack, t: number): Picture {
     const at = forward + gone,
       way = 1 + side / GIRTH; // the two sides differ
     const drift =
-      5 +
-      3 * Math.sin(at * 0.11 + way) +
-      2 * Math.sin(at * 0.27 + way * 2) +
-      12 * (s / LONG) ** 2;
+      3.5 +
+      2 * Math.sin(at * 0.13 + way) +
+      1.5 * Math.sin(at * 0.31 + way * 2) +
+      8 * (s / LONG) ** 2;
     if (z > drift) plot(forward, side, z, slot, 1);
     else plot(forward, side, z, z > drift - 1.5 ? 'S' : 's', 2);
   };
