@@ -19,6 +19,7 @@ import {
   WORM_ATTACK_DISTANCE,
   WORM_CHARGE,
   WORM_FORGET_TICKS,
+  WORM_HIDE_TICKS,
   WORM_HEAR_RADIUS,
   WORM_HUNT_RADIUS,
   WORM_HUNT_SPEED,
@@ -391,8 +392,10 @@ const roamGoal = ({ player }: GameState): Point => {
 // sand everywhere it would come up
 function hunt(state: GameState, worm: Enemy, heard: Point, now: number): void {
   const w = worm.worm!;
+  w.sankAt ??= now;
   if (attackFrom(state, worm, heard, now)) return;
-  if (!w.goal) {
+  // not where it already is: it never stops
+  while (!w.goal || distance(w.goal, { x: worm.tileX, y: worm.tileY }) === 0) {
     const [min, max] =
       WORM_ATTACK_DISTANCE[isMouthNext(w) ? 'mouth' : 'charge'];
     const far = (Math.random() < 0.5 ? -1 : 1) * ((min + max) / 2);
@@ -422,6 +425,7 @@ function attackFrom(
   const off = w.goal ? distance(at, w.goal) : Infinity;
   if (off > 1) return false;
   if (off === 0) w.goal = null;
+  if (now - w.sankAt! < WORM_HIDE_TICKS * TICK_MS) return false;
   const mouth = isMouthNext(w);
   const [min, max] = WORM_ATTACK_DISTANCE[mouth ? 'mouth' : 'charge'];
   const dx = heard.x - at.x,
@@ -509,6 +513,8 @@ export function updateWorm(
 
   if (w.heard && tick - w.heardAt > WORM_FORGET_TICKS) {
     w.deafUntil = tick + WORM_LOST_TICKS;
+    if (w.sankAt !== null) w.trail = []; // it comes back up with a new one
+    w.sankAt = null;
     w.heard = null;
     w.goal = null;
   }

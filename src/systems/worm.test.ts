@@ -10,6 +10,7 @@ import {
   WORM_CALM_TICKS,
   WORM_CHARGE,
   WORM_FORGET_TICKS,
+  WORM_HIDE_TICKS,
   WORM_MOUTH,
   WORM_TREASURE,
 } from '../constants';
@@ -168,6 +169,28 @@ it('swims into its charge and on after it without a stop', () => {
     }
   }
   expect(charges).toBeGreaterThan(5);
+});
+
+it('goes deeper once it hears someone, well before it attacks', () => {
+  let attacks = 0,
+    hidden = 0;
+  for (let i = 0; i < 1500; i++) {
+    const { attack } = worm.worm!;
+    state.player.hp = PLAYER_MAX_HP;
+    putPlayer(X + (i % 2), Y);
+    if (worm.worm!.round % 3 === 2) worm.worm!.round++;
+    tick();
+    if (!attack && worm.worm!.attack) {
+      expect(hidden).toBeGreaterThanOrEqual(WORM_HIDE_TICKS);
+      attacks++;
+    }
+    hidden = worm.worm!.sankAt === null ? 0 : hidden + 1;
+  }
+  expect(attacks).toBeGreaterThan(5);
+  putPlayer(X - 60, Y); // lost: its trail shows again
+  tick(WORM_CHARGE.warn + WORM_CHARGE.run + WORM_FORGET_TICKS + 2);
+  expect(worm.worm!.heard).toBeNull();
+  expect(worm.worm!.sankAt).toBeNull();
 });
 
 it('attacks a player who never stops walking', () => {

@@ -8,6 +8,7 @@ import {
   TILE,
   WORM_CHARGE,
   WORM_MOUTH,
+  WORM_SINK_TICKS,
 } from '../constants';
 import { chargeAt } from '../state/state';
 import { mulberry32, OASIS } from '../worldgen/worldgen';
@@ -119,19 +120,11 @@ function drawPit(pic: Picture, { x, y }: Point, size: number, t: number): void {
   });
 }
 
-function mouthGround(
-  attack: WormAttack,
-  trail: Point[],
-  t: number,
-  ripples: boolean,
-): Picture {
+function mouthGround(attack: WormAttack, t: number): Picture {
   const { x, y } = middle(attack);
   const w = (WORM_MOUTH.reach * 2 + 1) * TILE;
   const h = Math.ceil(w * FLATTEN);
   const pic = new Picture(x - w / 2, y - h / 2, w, h);
-  // the sand it came through sinks back
-  if (t < 3)
-    drawTrail(pic, [...trail, attack].map(middle), ripples, 1 - ease(t / 3));
   const shutting = (attack.endsAt - attack.startsAt - t) / WORM_MOUTH.shut;
   const wide =
     Math.min(ease((t + 0.5) / WORM_MOUTH.open), ease(shutting)) * (w / 2);
@@ -365,8 +358,12 @@ function bulge(
         dots = bayer(px, py);
       if (slope > 0.4 && dots < slope * 2 - 0.8) pic.set(px, py, 'w');
       else if (slope > 0.04 && dots < slope * 3.4 - 0.1) pic.set(px, py, 'S');
-      else if (!ripples) pic.set(px, py, 's');
-      else if (slope < -0.1 && dots < -slope * 1.9 - 0.2) pic.set(px, py, '5');
+      else if (!ripples) {
+        // loose blocks of sand, fewer where it's lower
+        const block = bayer(Math.floor(px / CHUNK), Math.floor(py / CHUNK));
+        if (block < heights[at] * 0.9) pic.set(px, py, 's');
+      } else if (slope < -0.1 && dots < -slope * 1.9 - 0.2)
+        pic.set(px, py, '5');
       else pic.set(px, py, sandSlot(px, py + Math.floor(heights[at] * 13)));
     }
 }
@@ -384,12 +381,13 @@ function drawDust(pic: Picture, { x, y }: Point, r: number, t: number): void {
       y + 2 + far * 0.8 * Math.sin(angle),
       size,
       size * 0.7,
-      (px, py, d) => (bayer(px, py) < 0.6 - age * 0.5 - d * 0.25 ? 'S' : null),
+      (px, py, d) => (bayer(px, py) < 0.4 - age * 0.35 - d * 0.2 ? 'S' : null),
     );
   }
 }
 
-const TRAIL = 14 * TILE; // px of raised sand behind its head
+const TRAIL = 11 * TILE; // px of raised sand behind its head
+const FAINT = 0.6; // how high that sand is; 1 is very clear
 
 // the bulge that moves over the worm while it swims along `path`, which ends
 // at its head. `high` 1 is normal, 0 is flat
@@ -419,7 +417,12 @@ function drawTrail(
       // lumpy; the lumps stay where they are while it swims on
       const lump = Math.sin(x * 0.31 + y * 0.23) * 1.3;
       const r = 20 * (0.55 + 0.45 * near) + lump;
-      spots.push({ x, y, r, high: high * Math.min(1, r / 20, near * 2.2) });
+      spots.push({
+        x,
+        y,
+        r,
+        high: FAINT * high * Math.min(1, r / 20, near * 2.2),
+      });
     }
     behind += piece;
   }
@@ -439,26 +442,30 @@ function around(path: Point[]): Picture {
   );
 }
 
-// the trail runs on under the charge: up to where it comes out, and behind it
+// the sand it pushes up from where it came out
 function chargeGround(
   attack: WormAttack,
-  trail: Point[],
   t: number,
   ripples: boolean,
 ): Picture {
-  const path = [...trail, attack, chargeAt(attack, t)].map(middle);
+  const out = chargeAt(attack, WORM_CHARGE.warn);
+  const path = [out, chargeAt(attack, t)].map(middle);
   const pic = around(path);
   drawTrail(pic, path, ripples);
-  if (t < WORM_CHARGE.warn) drawDust(pic, path[path.length - 1], 20, t);
   return pic;
 }
 
-function ridge(worm: Enemy, t: number, ripples: boolean): Picture {
+function ridge(
+  worm: Enemy,
+  t: number,
+  ripples: boolean,
+  high: number,
+): Picture {
   const head = { x: worm.px / TILE, y: worm.py / TILE };
   const path = [...worm.worm!.trail, head].map(middle);
   const pic = around(path);
-  drawTrail(pic, path, ripples);
-  drawDust(pic, path[path.length - 1], 20, t);
+  drawTrail(pic, path, ripples, high);
+  if (high === 1) drawDust(pic, path[path.length - 1], 20, t);
   return pic;
 }
 
@@ -574,7 +581,7 @@ export function drawWormGround(
   now: number,
   fires: Fire[],
 ): void {
-  const { attack, trail } = worm.worm!;
+  const { attack, trail, sankAt } = worm.worm!;
   const { pixelArt } = state.refs.display; // the blocky sand has no ripples
   const far = TILE * 12;
   if (
@@ -585,13 +592,17 @@ export function drawWormGround(
   )
     return;
   if (!attack) {
-    if (trail.length)
+    const high =
+      sankAt === null
+        ? 1
+        : 1 - ease((now - sankAt) / TICK_MS / WORM_SINK_TICKS);
+    if (trail.length && high > 0)
       show(
         ctx,
         state,
         'ground',
         `ridge ${pixelArt} ${Math.floor(now / FRAME_MS)}`,
-        () => clearBlocked(state, ridge(worm, now / TICK_MS, pixelArt)),
+        () => clearBlocked(state, ridge(worm, now / TICK_MS, pixelArt, high)),
         camX,
         camY,
         fires,
@@ -600,6 +611,7 @@ export function drawWormGround(
   }
   const frame = frameOf(attack, now);
   const t = (frame * FRAME_MS) / TICK_MS;
+  if (attack.charge && t <= WORM_CHARGE.warn) return; // nobody sees it coming
   show(
     ctx,
     state,
@@ -609,8 +621,8 @@ export function drawWormGround(
       clearBlocked(
         state,
         attack.charge
-          ? chargeGround(attack, trail, t, pixelArt)
-          : mouthGround(attack, trail, t, pixelArt),
+          ? chargeGround(attack, t, pixelArt)
+          : mouthGround(attack, t),
       ),
     camX,
     camY,

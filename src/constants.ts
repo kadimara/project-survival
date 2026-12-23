@@ -559,12 +559,16 @@ export const WORM_HUNT_RADIUS = 22; // hears further once it's after someone
 export const WORM_FORGET_TICKS = 12; // without hearing a footstep
 export const WORM_CALM_TICKS = 1200; // deaf for the first 5 minutes of a world
 export const WORM_REST_TICKS = 24; // after an attack
+// once it hears someone it goes deeper: its trail is gone after SINK ticks, and
+// it stays out of sight for at least HIDE ticks (the sinking included) before it attacks
+export const WORM_SINK_TICKS = 3;
+export const WORM_HIDE_TICKS = 8;
 export const WORM_LOST_TICKS = 480; // after losing the player
 // how far from the player each attack starts
 export const WORM_ATTACK_DISTANCE = { charge: [9, 13], mouth: [4, 5] };
-// shaking sand, then the run: `dive` is how long before its end the head goes
-// back under. `speed` in tiles per tick
 export const WORM_HUNT_SPEED = 2; // tiles per tick, under the sand
+// `warn`: coming up, still out of sight. `dive`: how long before the end of its
+// run the head goes back under. `speed` in tiles per tick
 export const WORM_CHARGE = { warn: 2, run: 14, dive: 4, speed: 1.2 };
 // opening, pulling (at `least` this long when a stone shuts it), closing
 export const WORM_MOUTH = {

@@ -85,6 +85,7 @@ export function makeEnemy(
             attack: null,
             eaten: [...WORM_TREASURE],
             trail: [],
+            sankAt: null,
             path: [],
           }
         : null,
