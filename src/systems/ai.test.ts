@@ -8,6 +8,7 @@ import {
   BERRY_BUSH_GROW_TICKS,
   ENEMY_DEFS,
   FOOD_HEAL_AMOUNTS,
+  GUARDIAN_JUMP_TILES,
   GUARDIAN_WAKE_TICKS,
   STEAL_COOLDOWN_TICKS,
   TICK_MS,
@@ -372,7 +373,27 @@ describe('updateEnemy: sleeping guardian', () => {
     expect(isDormant(guardian)).toBe(true);
   });
 
-  it('opens up first when the player comes close, then attacks', () => {
+  it('jumps next to the player in one go once it is open', () => {
+    const { state, guardian, tick } = setup(13);
+    for (let i = 0; i < GUARDIAN_WAKE_TICKS; i++) tick(250);
+    expect(guardian.tileX).toBe(10);
+    tick(500);
+    expect([guardian.tileX, guardian.tileY]).toEqual([12, 10]);
+    expect(guardian.moving).toBe(true);
+    expect(state.player.hp).toBe(state.player.maxHp); // still in the air
+    tick(750);
+    expect(state.player.hp).toBeLessThan(state.player.maxHp);
+  });
+
+  it('jumps no further than it can when the player runs', () => {
+    const { state, guardian, tick } = setup(12);
+    tick(250);
+    state.player.tileX = 20;
+    for (let i = 0; i < GUARDIAN_WAKE_TICKS; i++) tick(500);
+    expect(guardian.tileX).toBe(10 + GUARDIAN_JUMP_TILES);
+  });
+
+  it('opens up first when the player is next to it, then attacks', () => {
     const { state, guardian, tick } = setup(11);
     const hp = state.player.hp;
     for (let i = 1; i <= GUARDIAN_WAKE_TICKS; i++) {
@@ -380,6 +401,8 @@ describe('updateEnemy: sleeping guardian', () => {
       expect(isDormant(guardian)).toBe(false);
       expect(state.player.hp).toBe(hp);
     }
+    tick(1000); // jumps up on the spot
+    expect(guardian.tileX).toBe(10);
     tick(2000);
     expect(state.player.hp).toBeLessThan(hp);
   });

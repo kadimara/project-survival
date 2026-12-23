@@ -6,6 +6,7 @@ import {
   ENEMY_DEFS,
   ENEMY_REPATH_MS,
   FOOD_HEAL_AMOUNTS,
+  GUARDIAN_JUMP_TILES,
   HIT_FLASH_MS,
   STEAL_COOLDOWN_TICKS,
 } from '../constants';
@@ -227,6 +228,17 @@ export function updateEnemy(
 
   if (enemy.state === 'chase' && enemy.target) {
     const pos = { x: enemy.target.tileX, y: enemy.target.tileY };
+    if (state.tick === enemy.wakesAt) {
+      const { tileX, tileY } = enemy;
+      const path = bfsToAdjacent(tileX, tileY, pos.x, pos.y, walkable);
+      // already next to the player: it jumps up on the spot
+      const land = path.slice(0, GUARDIAN_JUMP_TILES).pop() ?? {
+        x: tileX,
+        y: tileY,
+      };
+      startStep(enemy, land.x, land.y, dirBetween(tileX, tileY, pos.x, pos.y));
+      return; // bites when it lands
+    }
     if (isAdjacent(enemy.tileX, enemy.tileY, pos.x, pos.y)) {
       enemy.dir = dirBetween(enemy.tileX, enemy.tileY, pos.x, pos.y);
       attemptEnemyAttack(state, hud, enemy, now);

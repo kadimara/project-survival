@@ -1,11 +1,19 @@
 // The main canvas draw loop plus the world-map overview panel. Reads
 // GameState and draws it using the low-level primitives in rendering.ts —
 // no game logic lives here, only presentation.
-import type { CarryType, Dir, GameState, Hand, Point } from '../types/types';
+import type {
+  CarryType,
+  Dir,
+  Enemy,
+  GameState,
+  Hand,
+  Point,
+} from '../types/types';
 import {
   carryColor,
   carryColors,
   ENEMY_DEFS,
+  GUARDIAN_JUMP_HEIGHT,
   FOOTPRINT_FADE_MS,
   FOOTPRINT_MAX_ALPHA,
   ITEM_DEFS,
@@ -492,6 +500,19 @@ export function render(state: GameState, now: number): void {
     return state.map[y]?.[x] === OASIS && !floorAt(state, x, y);
   };
 
+  // how high an enemy is above the ground: a small hop per step (see
+  // ENEMY_DEFS.hopHeight), or the big jump of a guardian bursting out.
+  // Cosmetic only, no effect on its tile or timing
+  const hop = (enemy: Enemy) => {
+    if (!enemy.moving) return 0;
+    const height =
+      state.tick === enemy.wakesAt
+        ? GUARDIAN_JUMP_HEIGHT
+        : ENEMY_DEFS[enemy.type].hopHeight;
+    const t = Math.min(1, (now - enemy.moveStart) / enemy.moveDur);
+    return Math.sin(t * Math.PI) * height;
+  };
+
   for (const enemy of state.enemies) {
     if (isDormant(enemy)) continue; // part of the ground
     const sx = snap(ctx, enemy.px) - camX,
@@ -503,16 +524,7 @@ export function render(state: GameState, now: number): void {
       wading: wet ? { x: sx, y: sy } : undefined,
       draw: () => {
         const def = ENEMY_DEFS[enemy.type];
-        // purely cosmetic per-step hop arc (see ENEMY_DEFS.hopHeight) — `t`
-        // mirrors the same move-progress entities.ts's updateActorAnimation
-        // computes internally for px/py, recomputed here since render.ts
-        // doesn't have access to that internal value. No effect on the
-        // actual tile position/timing, just where the sprite is drawn.
-        let drawSy = sy + (wet ? WATER_DEPTH : 0);
-        if (enemy.moving && def.hopHeight > 0) {
-          const t = Math.min(1, (now - enemy.moveStart) / enemy.moveDur);
-          drawSy -= Math.sin(t * Math.PI) * def.hopHeight;
-        }
+        const drawSy = sy + (wet ? WATER_DEPTH : 0) - hop(enemy);
         const flashing = now < enemy.flashUntil;
         if (pixelArt && state.tick < enemy.wakesAt)
           // no shadow: it is still in the wall
@@ -694,7 +706,7 @@ export function render(state: GameState, now: number): void {
           display,
           enemy.type,
           enemy.px - camX,
-          enemy.py - camY + (inWater(enemy) ? WATER_DEPTH : 0),
+          enemy.py - camY + (inWater(enemy) ? WATER_DEPTH : 0) - hop(enemy),
           lit,
           { flip: enemy.dir === 'left', glow: true },
         );

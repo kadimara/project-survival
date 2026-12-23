@@ -548,6 +548,9 @@ export const ENEMY_SPAWN_MIN_DIST = 10; // keep initial spawns away from the pla
 // retune.
 // how long a sleeping guardian takes to open up before it can move or attack
 export const GUARDIAN_WAKE_TICKS = 2;
+// it bursts out with one jump at the player, at most this many tiles far
+export const GUARDIAN_JUMP_TILES = 3;
+export const GUARDIAN_JUMP_HEIGHT = 20; // px
 export const ENEMY_DEFS: Record<
   EnemyType,
   {
@@ -619,14 +622,14 @@ export const ENEMY_DEFS: Record<
   // planGuardianClusters in worldgen.ts and
   // spawnEnemies in entities/entities.ts). It sleeps on its home tile,
   // looking just like the rocks around it (see isDormant in state/state.ts),
-  // until the player comes close or hits it. Then it opens up, chases, gives
+  // until the player comes close or hits it. Then it opens up, jumps at them, chases, gives
   // up at leashRadius, and walks home (wanderRadius 0) to sleep again. Never
   // flees or forages — all four jerboa-specific fields are off.
   boulderGuardian: {
     maxHp: 5,
     atkDamage: 1,
     atkCooldownTicks: 2,
-    aggroRadius: 2,
+    aggroRadius: 3,
     wanderRadius: 0,
     wanderMinMs: 800,
     wanderMaxMs: 1800,
