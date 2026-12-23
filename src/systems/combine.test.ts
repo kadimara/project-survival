@@ -58,7 +58,6 @@ describe('tryCombine', () => {
     expect(tryCombine('furnace', 'furnace')).toBeNull();
     expect(tryCombine('soil', 'stone')).toBeNull();
     expect(tryCombine('wood', 'ingot')).toBeNull(); // retired since rope took over bow's recipe
-    expect(tryCombine('poop', 'dirt')).toBeNull();
     expect(tryCombine('stone', 'stone')).toBeNull();
   });
 
@@ -66,15 +65,18 @@ describe('tryCombine', () => {
     for (const held of ALL_CARRY_TYPES) {
       for (const target of ALL_CARRY_TYPES) {
         const recipe = RECIPES.find(
-          (r) => r.held === held && r.target === target,
+          (r) =>
+            (r.held === held && r.target === target) ||
+            (r.held === target && r.target === held),
         );
         expect(tryCombine(held, target)).toBe(recipe ? recipe.result : null);
       }
     }
   });
 
-  it('treats held/target order as significant for a non-symmetric recipe (wood + rope)', () => {
+  it('works both ways', () => {
     expect(tryCombine('wood', 'rope')).toBe('bow');
-    expect(tryCombine('rope', 'wood')).toBeNull();
+    expect(tryCombine('rope', 'wood')).toBe('bow');
+    expect(tryCombine('poop', 'dirt')).toBe('soil');
   });
 });

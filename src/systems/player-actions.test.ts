@@ -526,6 +526,36 @@ describe('useHeldItem', () => {
 });
 
 describe('doPlace', () => {
+  it('combines two things whichever of them is held', () => {
+    const state = createTestGameState();
+    const hud = createTestHudRefs();
+    const place = (held: CarryType) => {
+      state.player.heldLeft = held;
+      doPlace(state, hud, 5, 5, 'left');
+      expect(state.player.heldLeft).toBeNull();
+      const made = [
+        state.obstacles.get('5,5'),
+        state.items.get('5,5')?.type,
+        state.floor.get('5,5'),
+      ];
+      state.obstacles.clear();
+      state.items.clear();
+      state.floor.clear();
+      return made;
+    };
+    state.obstacles.set('5,5', 'wood');
+    expect(place('rope')).toEqual([undefined, 'bow', undefined]);
+    state.obstacles.set('5,5', 'wood');
+    expect(place('stone')).toEqual(['campfire', undefined, undefined]);
+    state.items.set('5,5', { x: 5, y: 5, type: 'coal' });
+    expect(place('stone')).toEqual(['furnace', undefined, undefined]);
+    state.floor.set('5,5', 'dirt');
+    expect(place('poop')).toEqual([undefined, undefined, 'soil']);
+    // other things still just lie on the dirt
+    state.floor.set('5,5', 'dirt');
+    expect(place('ore')).toEqual([undefined, 'ore', 'dirt']);
+  });
+
   it('places a held floor tile onto an empty cell', () => {
     const state = createTestGameState();
     const hud = createTestHudRefs();

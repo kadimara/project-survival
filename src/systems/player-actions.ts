@@ -393,17 +393,18 @@ export function doPlace(
   }
 
   const target = occupantAt(state, x, y);
+  // on open ground the floor itself can be part of a recipe (poop + dirt)
+  const under = target ?? floorAt(state, x, y);
+  const resultType = under ? tryCombine(held, under) : null;
 
-  if (target === null) {
+  if (resultType === null) {
+    if (target !== null) return; // occupied, no matching recipe: stays in hand
     setOccupant(state, x, y, held);
     spawnFloatingText(state, player, 'placed ' + held, '#ecdfc4');
     setHeld(player, hand, null);
     updateHud(state, hud);
     return;
   }
-
-  const resultType = tryCombine(held, target);
-  if (resultType === null) return; // occupied, no matching recipe: stays in hand
 
   setOccupant(state, x, y, resultType);
   spawnFloatingText(

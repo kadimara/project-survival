@@ -1,6 +1,6 @@
 // Tile/item combine recipes: what happens when the player places a held
-// item onto an occupied cell instead of an empty one. Order matters — held
-// and target are distinct roles, so a recipe is not automatically symmetric.
+// item onto an occupied cell instead of an empty one. Every recipe works both
+// ways: which of the two is held doesn't matter.
 import type { CarryType } from '../types/types';
 
 export interface CombineRecipe {
@@ -51,5 +51,9 @@ export function tryCombine(
   held: CarryType,
   target: CarryType,
 ): CarryType | null {
-  return recipeLookup.get(recipeKey(held, target)) ?? null;
+  return (
+    recipeLookup.get(recipeKey(held, target)) ??
+    recipeLookup.get(recipeKey(target, held)) ??
+    null
+  );
 }
